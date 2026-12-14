@@ -1,0 +1,813 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Cake,
+  CheckCircle2,
+  ChevronRight,
+  Cookie,
+  History,
+  Layers,
+  Package,
+  PauseCircle,
+  Plus,
+  QrCode,
+  Search,
+  SearchX,
+  ShoppingCart,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Wallet,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { formatDzd, useI18n } from '../i18n';
+import { PaymentMethod, PriceLevel, SaleRecord } from '../types';
+
+type PosCategory = 'all' | 'fondant' | 'chocolate' | 'packaging' | 'decor' | 'tools';
+
+interface PosUnit {
+  id: string;
+  label: string;
+  factor: number;
+  retail: number;
+  wholesale: number;
+}
+
+interface PosProduct {
+  id: string;
+  nameFr: string;
+  nameAr: string;
+  sku: string;
+  barcode: string;
+  category: Exclude<PosCategory, 'all'>;
+  stock: number;
+  stockUnit: string;
+  units: PosUnit[];
+}
+
+interface CartLine {
+  productId: string;
+  unitId: string;
+  qty: number;
+  discount: number;
+}
+
+const POS_PRODUCTS: PosProduct[] = [];
+
+const POS_CUSTOMERS: Array<{ id: string; name: string; defaultTier: PriceLevel }> = [
+  { id: 'walkin', name: 'Client comptoir', defaultTier: 'retail' },
+];
+
+type PosPayMethod = 'Cash' | 'Card (CIB)' | 'Bank Transfer' | 'Mixed' | 'Partial' | 'Customer Credit';
+
+const getCatIcon = (category: Exclude<PosCategory, 'all'>) => {
+  switch (category) {
+    case 'packaging':
+      return { Icon: Package, cls: 'bg-primary-container text-on-primary-container' };
+    case 'fondant':
+      return { Icon: Layers, cls: 'bg-secondary-container text-on-secondary-container' };
+    case 'chocolate':
+      return { Icon: Cookie, cls: 'bg-primary-container text-on-primary-container' };
+    case 'decor':
+      return { Icon: Sparkles, cls: 'bg-tertiary-container text-on-tertiary-container' };
+    case 'tools':
+      return { Icon: Wrench, cls: 'bg-surface-container-high text-on-surface' };
+  }
+};
+
+interface PosPageProps {
+  onSaleCompleted?: (sale: SaleRecord) => void;
+}
+
+export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
+  const { locale, isRtl } = useI18n();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const barcodeRef = useRef<HTMLInputElement | null>(null);
+  const customerRef = useRef<HTMLSelectElement | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [activeCat, setActiveCat] = useState<PosCategory>('all');
+  const [priceTier, setPriceTier] = useState<PriceLevel>('retail');
+  const [customerId, setCustomerId] = useState('walkin');
+  const [orderDiscount, setOrderDiscount] = useState(0);
+  const paymentMethod: PosPayMethod = 'Cash';
+  const [amountPaid, setAmountPaid] = useState<number>(0);
+
+  const [cart, setCart] = useState<CartLine[]>([]);
+
+  const [heldSales, setHeldSales] = useState<Array<{ id: string; items: CartLine[] }>>([]);
+
+  const [toast, setToast] = useState<{ msg: string; type: 'warning' | 'success' | 'error' } | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogSuccess, setDialogSuccess] = useState(false);
+  const [dialogFailed, setDialogFailed] = useState(false);
+
+  const copy = useMemo(
+    () =>
+      locale === 'ar'
+        ? {
+            home: 'الرئيسية',
+            title: 'نقطة البيع',
+            searchPlaceholder: 'البحث بالاسم أو رمز SKU...',
+            barcodePlaceholder: 'مسح الباركود + Enter',
+            all: 'الكل',
+            fondant: 'عجينة السكر',
+            chocolate: 'الشوكولاتة',
+            packaging: 'التغليف',
+            decor: 'تزيين الكعك',
+            tools: 'الأدوات والقوالب',
+            outOfStock: 'نفد المخزون',
+            add: 'إضافة',
+            notFoundTitle: 'المنتج غير موجود',
+            notFoundDesc: 'لا يوجد منتج مطابق لهذا الاسم أو رمز SKU أو الباركود.',
+            clearSearch: 'مسح البحث',
+            retail: 'تجزئة',
+            wholesale: 'جملة',
+            holdSale: 'تعليق',
+            held: 'معلق',
+            clearCart: 'إفراغ',
+            emptyCart: 'السلة فارغة',
+            emptyCartDesc: 'امسح الباركود أو انقر على منتج لبدء طلب جديد.',
+            subtotal: 'المجموع الفرعي',
+            discount: 'تخفيض الطلب',
+            total: 'الإجمالي',
+            payMethod: 'طريقة الدفع',
+            amountPaid: 'المبلغ المدفوع (د.ج)',
+            changeDue: 'الباقي للعميل',
+            remaining: 'المتبقي (دين)',
+            completePay: 'إتمام الدفع',
+            confirmTitle: 'تأكيد الدفع',
+            customer: 'العميل',
+            method: 'الطريقة',
+            totalDue: 'المبلغ المستحق',
+            cancel: 'إلغاء',
+            confirmPrint: 'تأكيد وطباعة',
+            saleDone: 'تم البيع بنجاح · #REC-4109',
+            saleDoneDesc: 'تم تحديث المخزون وإرسال الوصل للطابعة الحرارية.',
+            newSale: 'بدء بيع جديد',
+          }
+        : {
+            home: 'Accueil',
+            title: 'Point de Vente',
+            searchPlaceholder: 'Rechercher par nom ou SKU...',
+            barcodePlaceholder: 'Scanner code-barres + Entrée',
+            all: 'Tous',
+            fondant: 'Pâte à sucre',
+            chocolate: 'Chocolat',
+            packaging: 'Emballage',
+            decor: 'Décoration',
+            tools: 'Outils & Moules',
+            outOfStock: 'Rupture',
+            add: 'Ajouter',
+            notFoundTitle: 'Produit introuvable',
+            notFoundDesc: 'Aucun article ne correspond à ce nom, SKU ou code-barres.',
+            clearSearch: 'Effacer la recherche',
+            retail: 'Détail',
+            wholesale: 'Gros',
+            holdSale: 'Mettre en attente',
+            held: 'En attente',
+            clearCart: 'Vider panier',
+            emptyCart: 'Panier vide',
+            emptyCartDesc: 'Scannez un code-barres ou cliquez sur un produit pour démarrer.',
+            subtotal: 'Sous-total',
+            discount: 'Remise commande',
+            total: 'Total',
+            payMethod: 'Mode de paiement',
+            amountPaid: 'Montant encaissé (DZD)',
+            changeDue: 'Monnaie à rendre',
+            remaining: 'Reste dû',
+            completePay: 'Encaisser la vente',
+            confirmTitle: 'Confirmer le paiement',
+            customer: 'Client',
+            method: 'Mode',
+            totalDue: 'Total dû',
+            cancel: 'Annuler',
+            confirmPrint: 'Confirmer & imprimer',
+            saleDone: 'Vente validée · #REC-4109',
+            saleDoneDesc: 'Stock mis à jour et ticket envoyé à l’imprimante thermique.',
+            newSale: 'Nouvelle vente',
+          },
+    [locale]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return POS_PRODUCTS.filter((p) => {
+      const matchCat = activeCat === 'all' || p.category === activeCat;
+      const matchQ =
+        !q ||
+        p.nameFr.toLowerCase().includes(q) ||
+        p.nameAr.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.barcode.includes(q);
+      return matchCat && matchQ;
+    });
+  }, [activeCat, searchQuery]);
+
+  const addToCart = (productId: string) => {
+    const prod = POS_PRODUCTS.find((p) => p.id === productId);
+    if (!prod) return;
+    if (prod.stock <= 0) {
+      setToast({
+        msg:
+          locale === 'ar'
+            ? `المخزون غير كافٍ: ${prod.nameAr} (0 ${prod.stockUnit})`
+            : `Stock insuffisant : ${prod.nameFr} (0 ${prod.stockUnit} disponible).`,
+        type: 'error',
+      });
+      return;
+    }
+
+    setCart((prev) => {
+      const existing = prev.find((l) => l.productId === prod.id);
+      if (existing) {
+        return prev.map((l) => (l.productId === prod.id ? { ...l, qty: l.qty + 1 } : l));
+      }
+      return [...prev, { productId: prod.id, unitId: prod.units[0].id, qty: 1, discount: 0 }];
+    });
+  };
+
+  const subtotalDzd = useMemo(
+    () =>
+      cart.reduce((sum, item) => {
+        const prod = POS_PRODUCTS.find((p) => p.id === item.productId);
+        if (!prod) return sum;
+        const unit = prod.units.find((u) => u.id === item.unitId) ?? prod.units[0];
+        const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
+        return sum + Math.max(0, unitPrice * item.qty - item.discount);
+      }, 0),
+    [cart, priceTier]
+  );
+
+  const totalDzd = Math.max(0, subtotalDzd - orderDiscount);
+  const diffDzd = amountPaid - totalDzd;
+
+  const openConfirmModal = () => {
+    if (cart.length === 0) return;
+    setDialogFailed(false);
+    setDialogSuccess(false);
+    setDialogOpen(true);
+  };
+
+  const handleConfirmSale = () => {
+    const customer = POS_CUSTOMERS.find((c) => c.id === customerId) ?? POS_CUSTOMERS[0];
+    const methodMapped: PaymentMethod = 'cash';
+
+    const saleRecord: SaleRecord = {
+      id: `sale-${Date.now()}`,
+      invoiceNumber: 'REC-4109',
+      customerName: customer.name,
+      priceLevel: priceTier,
+      status: 'completed',
+      paymentStatus: diffDzd >= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid',
+      subtotalDzd,
+      discountDzd: orderDiscount,
+      totalDzd,
+      paidDzd: Math.min(amountPaid, totalDzd),
+      balanceDueDzd: Math.max(0, totalDzd - amountPaid),
+      payments: [{ method: methodMapped, amountDzd: Math.min(amountPaid, totalDzd) }],
+      items: cart.map((line, i) => {
+        const prod = POS_PRODUCTS.find((p) => p.id === line.productId)!;
+        const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
+        const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
+        return {
+          id: `si-${Date.now()}-${i}`,
+          productId: prod.id,
+          sku: prod.sku,
+          nameFr: prod.nameFr,
+          nameAr: prod.nameAr,
+          unitLabel: unit.label,
+          quantity: line.qty,
+          unitPriceDzd: unitPrice,
+          discountDzd: line.discount,
+          lineTotalDzd: Math.max(0, unitPrice * line.qty - line.discount),
+        };
+      }),
+      createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    };
+
+    onSaleCompleted?.(saleRecord);
+    setDialogSuccess(true);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        customerRef.current?.focus();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        openConfirmModal();
+      } else if (e.key === 'Escape') {
+        setDialogOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const categories: Array<{ key: PosCategory; label: string }> = [
+    { key: 'all', label: copy.all },
+    { key: 'fondant', label: copy.fondant },
+    { key: 'chocolate', label: copy.chocolate },
+    { key: 'packaging', label: copy.packaging },
+    { key: 'decor', label: copy.decor },
+    { key: 'tools', label: copy.tools },
+  ];
+
+  return (
+    <div className="-m-4 lg:-m-6 grid grid-cols-1 xl:grid-cols-12 items-stretch min-h-[calc(100vh-64px)]">
+      {/* LEFT / MAIN AREA (7 cols) */}
+      <section aria-label="Product catalog" className="xl:col-span-7 p-4 lg:p-5 flex flex-col gap-4">
+        {/* Compact Header + Inline Toast */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant">
+              <span>{copy.home}</span>
+              <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+              <span className="font-medium text-on-surface">{copy.title}</span>
+            </nav>
+            <h1 className="font-headline text-[22px] leading-[28px] font-semibold text-on-surface">
+              {copy.title}
+            </h1>
+          </div>
+
+          {toast && (
+            <div
+              role="status"
+              className={`flex items-center gap-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant border-l-4 px-3.5 py-2 shadow-sm ${
+                toast.type === 'success'
+                  ? 'border-l-success'
+                  : toast.type === 'error'
+                    ? 'border-l-error'
+                    : 'border-l-warning'
+              }`}
+            >
+              <AlertCircle
+                className={`w-4 h-4 shrink-0 ${
+                  toast.type === 'success'
+                    ? 'text-on-success-container'
+                    : toast.type === 'error'
+                      ? 'text-error'
+                      : 'text-on-warning-container'
+                }`}
+              />
+              <span className="text-xs font-medium text-on-surface">{toast.msg}</span>
+              <button type="button" onClick={() => setToast(null)} className="text-on-surface-variant hover:text-on-surface">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Search & Barcode Scanner Bar */}
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div className="sm:col-span-7 relative flex items-center">
+            <Search className={`w-4 h-4 text-on-surface-variant absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
+            <input
+              ref={searchRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={copy.searchPlaceholder}
+              aria-label={copy.searchPlaceholder}
+              className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant text-sm text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
+                isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
+              }`}
+            />
+          </div>
+          <div className="sm:col-span-5 relative flex items-center">
+            <QrCode className={`w-4 h-4 text-primary absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
+            <input
+              ref={barcodeRef}
+              type="text"
+              value={barcodeInput}
+              onChange={(e) => setBarcodeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const code = barcodeInput.trim();
+                  const found = POS_PRODUCTS.find(
+                    (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
+                  );
+                  if (found) {
+                    addToCart(found.id);
+                    setBarcodeInput('');
+                  } else if (code) {
+                    setToast({ msg: `Barcode "${code}" not found in catalog.`, type: 'warning' });
+                  }
+                }
+              }}
+              placeholder={copy.barcodePlaceholder}
+              aria-label={copy.barcodePlaceholder}
+              className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant font-mono text-[13px] text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
+                isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div role="tablist" aria-label="Product categories" className="flex flex-wrap items-center gap-1.5">
+          {categories.map((cat) => (
+            <button
+              key={cat.key}
+              type="button"
+              onClick={() => setActiveCat(cat.key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                activeCat === cat.key
+                  ? 'bg-primary text-on-primary'
+                  : 'bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Product Grid or Empty State */}
+        {filteredProducts.length === 0 ? (
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center flex flex-col items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-surface-container-low text-on-surface-variant flex items-center justify-center">
+              <SearchX className="w-5 h-5" />
+            </div>
+            <p className="font-headline text-base font-semibold text-on-surface">{copy.notFoundTitle}</p>
+            <p className="text-xs text-on-surface-variant">{copy.notFoundDesc}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveCat('all');
+              }}
+              className="mt-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface px-3.5 py-1.5 text-xs font-medium hover:bg-surface-container-low"
+            >
+              {copy.clearSearch}
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredProducts.map((p) => {
+              const unit = p.units[0];
+              const outOfStock = p.stock <= 0;
+              const { Icon, cls } = getCatIcon(p.category);
+              const name = locale === 'ar' ? p.nameAr : p.nameFr;
+              return (
+                <article
+                  key={p.id}
+                  className="bg-surface-container-lowest border border-outline-variant rounded-xl p-3 flex flex-col gap-2.5"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className={`w-12 h-12 rounded-lg flex items-center justify-center border border-outline-variant shrink-0 ${cls}`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-on-surface leading-snug truncate">{name}</h3>
+                      <p className="font-mono text-xs text-on-surface-variant mt-0.5">{p.sku}</p>
+                      <span
+                        className={`inline-block mt-1 text-[11px] font-semibold rounded-full px-2 py-0.5 ${
+                          outOfStock
+                            ? 'bg-error-container text-on-error-container'
+                            : 'bg-success-container text-on-success-container'
+                        }`}
+                      >
+                        {outOfStock ? copy.outOfStock : `${p.stock} ${p.stockUnit}`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant">
+                    <div>
+                      <p className="text-sm font-bold text-primary tabular-nums">
+                        {formatDzd(priceTier === 'retail' ? unit.retail : unit.wholesale, locale)}
+                      </p>
+                      <p className="text-xs text-on-surface-variant tabular-nums">
+                        Whl: {formatDzd(unit.wholesale, locale)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addToCart(p.id)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        outOfStock
+                          ? 'bg-surface-container text-on-surface-variant'
+                          : 'bg-primary text-on-primary hover:opacity-95'
+                      }`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{copy.add}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* RIGHT / ORDER PANEL (5 cols, flush full-height) */}
+      <aside
+        aria-label="Current order"
+        className="xl:col-span-5 bg-surface-container-lowest border-t xl:border-t-0 xl:border-l border-outline-variant flex flex-col justify-between min-h-[calc(100vh-64px)] overflow-hidden"
+      >
+        {/* Cart Utility Actions */}
+        <div className="p-3.5 border-b border-outline-variant flex flex-col gap-3 bg-surface-container-low/40 shrink-0">
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (cart.length === 0) return;
+                  setHeldSales((prev) => [...prev, { id: `HOLD-0${prev.length + 1}`, items: cart }]);
+                  setCart([]);
+                  setToast({ msg: 'Current sale placed on hold.', type: 'success' });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-container-low"
+              >
+                <PauseCircle className="w-3.5 h-3.5 text-on-surface-variant" />
+                <span>{copy.holdSale}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (heldSales.length === 0) return;
+                  const last = heldSales[heldSales.length - 1];
+                  setCart(last.items);
+                  setHeldSales((prev) => prev.slice(0, -1));
+                  setToast({ msg: `Restored held sale ${last.id}.`, type: 'success' });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-secondary-container text-on-secondary-container px-2.5 py-1 text-xs font-semibold hover:opacity-90"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>
+                  {copy.held} ({heldSales.length})
+                </span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCart([]);
+                setOrderDiscount(0);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg text-error hover:bg-error-container/50 px-2 py-1 text-xs font-semibold"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{copy.clearCart}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Cart Items List */}
+        {cart.length === 0 ? (
+          <div className="flex-1 py-10 px-4 text-center flex flex-col items-center justify-center gap-2">
+            <div className="w-11 h-11 rounded-full bg-surface-container-low text-on-surface-variant flex items-center justify-center">
+              <ShoppingCart className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-semibold text-on-surface">{copy.emptyCart}</p>
+            <p className="text-xs text-on-surface-variant">{copy.emptyCartDesc}</p>
+          </div>
+        ) : (
+          <div className="flex-1 divide-y divide-outline-variant overflow-y-auto px-3.5">
+            {cart.map((item, idx) => {
+              const p = POS_PRODUCTS.find((x) => x.id === item.productId);
+              if (!p) return null;
+              const unit = p.units.find((u) => u.id === item.unitId) ?? p.units[0];
+              const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
+              const lineTotal = Math.max(0, unitPrice * item.qty - item.discount);
+              return (
+                <div key={`${item.productId}-${idx}`} className="py-3 flex flex-col gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface">
+                        {locale === 'ar' ? p.nameAr : p.nameFr}
+                      </p>
+                      <p className="text-xs text-on-surface-variant tabular-nums">
+                        {formatDzd(unitPrice, locale)} / {unit.label}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Remove item"
+                      onClick={() => setCart((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-on-surface-variant hover:text-error p-1 rounded"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      aria-label="Selling unit"
+                      value={unit.id}
+                      onChange={(e) =>
+                        setCart((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, unitId: e.target.value } : l))
+                        )
+                      }
+                      className="h-8 rounded-lg bg-surface-container-low border border-outline-variant px-2 text-xs text-on-surface"
+                    >
+                      {p.units.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Decrease quantity"
+                        onClick={() =>
+                          setCart((prev) =>
+                            prev.map((l, i) => (i === idx && l.qty > 1 ? { ...l, qty: l.qty - 1 } : l))
+                          )
+                        }
+                        className="w-7 h-7 rounded border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono text-xs w-7 text-center tabular-nums">{item.qty}</span>
+                      <button
+                        type="button"
+                        aria-label="Increase quantity"
+                        onClick={() =>
+                          setCart((prev) =>
+                            prev.map((l, i) => (i === idx ? { ...l, qty: l.qty + 1 } : l))
+                          )
+                        }
+                        className="w-7 h-7 rounded border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <span className="text-sm font-bold text-on-surface tabular-nums">
+                      {formatDzd(lineTotal, locale)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Order Summary & Payment */}
+        <div className="p-3.5 border-t border-outline-variant bg-surface-container-low/30 flex flex-col gap-3 shrink-0">
+          <div className="flex items-center justify-between">
+            <span className="font-headline text-base font-semibold text-on-surface">{copy.total}</span>
+            <span className="font-headline text-[22px] font-bold text-primary tabular-nums">
+              {formatDzd(totalDzd, locale)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-on-surface">
+                {copy.amountPaid}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={50}
+                value={amountPaid}
+                onChange={(e) => setAmountPaid(Number(e.target.value || 0))}
+                className="h-12 rounded-lg bg-surface-container-lowest border-2 border-primary/50 px-3.5 font-mono text-lg font-bold text-primary tabular-nums shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-on-surface">
+                {diffDzd >= 0 ? copy.changeDue : copy.remaining}
+              </span>
+              <input
+                type="text"
+                readOnly
+                value={formatDzd(Math.abs(diffDzd), locale)}
+                className={`h-12 rounded-lg bg-surface-container-low/60 border-2 border-outline-variant px-3.5 font-mono text-lg font-bold tabular-nums focus:outline-none ${
+                  diffDzd >= 0 ? 'text-on-success-container' : 'text-error'
+                }`}
+              />
+            </label>
+          </div>
+
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={openConfirmModal}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-on-primary px-4 py-3 text-sm font-semibold hover:opacity-95 disabled:opacity-50"
+          >
+            <Wallet className="w-5 h-5" />
+            <span>{copy.completePay}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Payment Confirmation Dialog */}
+      {dialogOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/40 p-4">
+          <div className="rounded-xl bg-surface-container-lowest border border-outline-variant shadow-xl w-full max-w-md overflow-hidden">
+            <header className="px-6 pt-5 pb-4 border-b border-outline-variant flex items-center justify-between">
+              <h2 className="font-headline text-base font-semibold text-on-surface">{copy.confirmTitle}</h2>
+              <button
+                type="button"
+                onClick={() => setDialogOpen(false)}
+                className="w-8 h-8 rounded-lg text-on-surface-variant hover:bg-surface-container-low flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+
+            {!dialogSuccess ? (
+              <>
+                <div className="px-6 py-5 flex flex-col gap-4">
+                  <div className="rounded-lg bg-surface-container-low border border-outline-variant p-4 flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-on-surface-variant">{copy.customer}</span>
+                      <span className="font-semibold text-on-surface">
+                        {POS_CUSTOMERS.find((c) => c.id === customerId)?.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-on-surface-variant">{copy.method}</span>
+                      <span className="font-semibold text-on-surface">{paymentMethod}</span>
+                    </div>
+                    <div className="pt-2 border-t border-outline-variant flex items-center justify-between">
+                      <span className="text-sm font-semibold text-on-surface">{copy.totalDue}</span>
+                      <span className="font-headline text-lg font-bold text-primary tabular-nums">
+                        {formatDzd(totalDzd, locale)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {dialogFailed && (
+                    <div className="rounded-lg bg-error-container border border-error/25 px-3.5 py-3 flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-on-error-container shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-semibold text-on-error-container">Payment authorization failed</p>
+                        <p className="text-xs text-on-error-container">Card terminal timed out. Retry or switch to Cash.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <footer className="px-6 py-4 bg-surface-container-low/50 border-t border-outline-variant flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDialogFailed(true)}
+                    className="text-xs font-semibold text-error hover:underline px-2 py-1"
+                  >
+                    Simulate failure
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDialogOpen(false)}
+                      className="rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface px-4 py-2 text-xs font-semibold hover:bg-surface-container-low"
+                    >
+                      {copy.cancel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmSale}
+                      className="rounded-lg bg-primary text-on-primary px-4 py-2 text-xs font-semibold hover:opacity-95"
+                    >
+                      {copy.confirmPrint}
+                    </button>
+                  </div>
+                </footer>
+              </>
+            ) : (
+              <>
+                <div className="px-6 py-6 text-center flex flex-col items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-success-container text-on-success-container flex items-center justify-center">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <h3 className="font-headline text-lg font-semibold text-on-surface">{copy.saleDone}</h3>
+                  <p className="text-xs text-on-surface-variant">{copy.saleDoneDesc}</p>
+                </div>
+                <footer className="px-6 py-4 bg-surface-container-low/50 border-t border-outline-variant flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDialogOpen(false);
+                      setCart([]);
+                      setOrderDiscount(0);
+                      setToast({ msg: copy.saleDone, type: 'success' });
+                    }}
+                    className="rounded-lg bg-primary text-on-primary px-4 py-2 text-xs font-semibold hover:opacity-95"
+                  >
+                    {copy.newSale}
+                  </button>
+                </footer>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

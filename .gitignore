@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+.vite/
+.vitest/
+*.log
+.env.local
+.env.*.local
