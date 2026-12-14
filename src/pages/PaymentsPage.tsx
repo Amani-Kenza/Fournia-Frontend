@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 
 const INITIAL_PAYMENTS: Array<{
   id: string;
@@ -14,6 +15,51 @@ const INITIAL_PAYMENTS: Array<{
 
 export const PaymentsPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
+  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    Promise.all([api.listSales().catch(() => []), api.listPurchases().catch(() => [])]).then(
+      ([salesRows, purchaseRows]) => {
+        const list: typeof INITIAL_PAYMENTS = [];
+        if (Array.isArray(salesRows)) {
+          salesRows.forEach((s: any) => {
+            if (Array.isArray(s.payments)) {
+              s.payments.forEach((p: any) => {
+                list.push({
+                  id: String(p.id),
+                  date: String(p.paid_at || s.created_at || '').slice(0, 16).replace('T', ' '),
+                  party: String(s.customer_name || 'Client comptoir'),
+                  type: 'client',
+                  method: String(p.method || 'cash'),
+                  allocation: String(s.invoice_number || ''),
+                  amountDzd: Number(p.amount_dzd ?? 0),
+                });
+              });
+            }
+          });
+        }
+        if (Array.isArray(purchaseRows)) {
+          purchaseRows.forEach((pur: any) => {
+            if (Array.isArray(pur.payments)) {
+              pur.payments.forEach((p: any) => {
+                list.push({
+                  id: String(p.id),
+                  date: String(p.paid_at || pur.created_at || '').slice(0, 16).replace('T', ' '),
+                  party: String(pur.supplier?.company_name || 'Fournisseur'),
+                  type: 'fournisseur',
+                  method: String(p.method || 'cash'),
+                  allocation: String(pur.reference_number || ''),
+                  amountDzd: Number(p.amount_dzd ?? 0),
+                });
+              });
+            }
+          });
+        }
+        setPayments(list.sort((a, b) => b.date.localeCompare(a.date)));
+      }
+    );
+  }, []);
 
   const copy = useMemo(
     () =>
@@ -68,7 +114,7 @@ export const PaymentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {INITIAL_PAYMENTS.map((p) => (
+              {payments.map((p) => (
                 <tr key={p.id} className="hover:bg-surface-container-low/40">
                   <td className="py-3.5 px-4 font-mono text-xs text-on-surface-variant">{p.date}</td>
                   <td className="py-3.5 px-4 font-semibold text-on-surface">{p.party}</td>

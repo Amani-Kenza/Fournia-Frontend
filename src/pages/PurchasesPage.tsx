@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, ChevronRight, PackageCheck, Plus, Search, Truck, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { PurchaseRecord } from '../types';
 
 const INITIAL_PURCHASES: PurchaseRecord[] = [];
@@ -8,6 +9,43 @@ const INITIAL_PURCHASES: PurchaseRecord[] = [];
 export const PurchasesPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [purchases, setPurchases] = useState<PurchaseRecord[]>(INITIAL_PURCHASES);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listPurchases()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setPurchases(
+          rows.map((p: any) => ({
+            id: String(p.id),
+            referenceNumber: String(p.reference_number || ''),
+            supplierId: String(p.supplier_id || ''),
+            supplierName: String(p.supplier?.company_name || ''),
+            status: p.status || 'draft',
+            paymentStatus: p.payment_status || 'unpaid',
+            totalDzd: Number(p.total_dzd ?? 0),
+            paidDzd: Number(p.paid_dzd ?? 0),
+            balanceDueDzd: Number(p.balance_due_dzd ?? 0),
+            expectedAt: String(p.expected_at || '').slice(0, 10),
+            createdAt: String(p.created_at || '').slice(0, 16).replace('T', ' '),
+            items: Array.isArray(p.items)
+              ? p.items.map((it: any) => ({
+                  id: String(it.id),
+                  productId: String(it.product_id),
+                  nameFr: String(it.product?.name_fr || ''),
+                  nameAr: String(it.product?.name_ar || ''),
+                  quantityOrdered: Number(it.quantity_ordered ?? 0),
+                  quantityReceived: Number(it.quantity_received ?? 0),
+                  unitLabel: String(it.unit?.code || 'pcs'),
+                  unitCostDzd: Number(it.unit_cost_dzd ?? 0),
+                }))
+              : [],
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
   const [search, setSearch] = useState('');
   const [receiveTarget, setReceiveTarget] = useState<PurchaseRecord | null>(null);
   const [receiveQty, setReceiveQty] = useState<number>(1);
@@ -83,11 +121,26 @@ export const PurchasesPage: React.FC = () => {
     );
   }, [purchases, search]);
 
-  const handleConfirmReceive = (e: React.FormEvent) => {
+  const handleConfirmReceive = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!receiveTarget) return;
     const item = receiveTarget.items[0];
     if (!item) return;
+
+    if (getAuthToken()) {
+      await api
+        .receivePurchase(receiveTarget.id, {
+          items: [
+            {
+              purchase_item_id: item.id,
+              quantity_received: receiveQty,
+              batch_number: batchNo.trim() || undefined,
+              expiry_date: expiryDate || undefined,
+            },
+          ],
+        })
+        .catch(() => {});
+    }
 
     setPurchases((prev) =>
       prev.map((p) => {
@@ -108,9 +161,18 @@ export const PurchasesPage: React.FC = () => {
     setExpiryDate('');
   };
 
-  const handleConfirmPay = (e: React.FormEvent) => {
+  const handleConfirmPay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payTarget || payAmount <= 0) return;
+
+    if (getAuthToken()) {
+      await api
+        .recordPurchasePayment(payTarget.id, {
+          amount_dzd: payAmount,
+          method: 'cash',
+        })
+        .catch(() => {});
+    }
 
     setPurchases((prev) =>
       prev.map((p) => {

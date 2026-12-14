@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Building2, ChevronRight, Phone, Plus, Search, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { SupplierItem } from '../types';
 
 const INITIAL_SUPPLIERS: SupplierItem[] = [];
@@ -8,6 +9,30 @@ const INITIAL_SUPPLIERS: SupplierItem[] = [];
 export const SuppliersPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [suppliers, setSuppliers] = useState<SupplierItem[]>(INITIAL_SUPPLIERS);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listSuppliers()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setSuppliers(
+          rows.map((s: any) => ({
+            id: String(s.id),
+            companyName: String(s.company_name || ''),
+            contactPerson: String(s.contact_person || ''),
+            phone: String(s.phone || ''),
+            address: String(s.address || ''),
+            notes: String(s.notes || ''),
+            totalPurchasedDzd: Number(s.total_purchased_dzd ?? 0),
+            balanceDueDzd: Number(s.balance_due_dzd ?? 0),
+            purchasesCount: Number(s.purchases_count ?? 0),
+            isActive: s.is_active !== false,
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -74,12 +99,25 @@ export const SuppliersPage: React.FC = () => {
     );
   }, [suppliers, search]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim()) return;
+    let createdId = `sup-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api
+        .createSupplier({
+          company_name: companyName.trim(),
+          contact_person: contactPerson.trim() || null,
+          phone: phone.trim() || null,
+          address: address.trim() || null,
+          notes: notes.trim() || null,
+        })
+        .catch(() => null);
+      if (created?.id) createdId = String(created.id);
+    }
     setSuppliers((prev) => [
       {
-        id: `sup-${Date.now()}`,
+        id: createdId,
         companyName: companyName.trim(),
         contactPerson: contactPerson.trim(),
         phone: phone.trim(),

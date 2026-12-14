@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Cake, ChevronRight, Cookie, Package, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { CategoryItem } from '../types';
 
 export const INITIAL_CATEGORIES: CategoryItem[] = [];
@@ -43,6 +44,29 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
   const { locale, isRtl } = useI18n();
   const [internalCategories, setInternalCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
   const categories = controlledCategories ?? internalCategories;
+
+  useEffect(() => {
+    if (controlledCategories || !getAuthToken()) return;
+    api
+      .listCategories()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setInternalCategories(
+          rows.map((c: any) => ({
+            id: String(c.id),
+            nameFr: String(c.name_fr || c.name || ''),
+            nameAr: String(c.name_ar || c.name_fr || ''),
+            slug: String(c.code || c.slug || c.name_fr || ''),
+            parentName: String(c.parent?.name_fr || ''),
+            description: String(c.description || ''),
+            isSystem: Boolean(c.is_system),
+            isActive: c.is_active !== false,
+            productsCount: Number(c.products_count ?? 0),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, [controlledCategories]);
 
   const updateCategories = (updater: (prev: CategoryItem[]) => CategoryItem[]) => {
     const next = updater(categories);
@@ -135,11 +159,21 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
     setIsActive(cat.isActive);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameFr.trim()) return;
 
     if (editingId) {
+      if (getAuthToken()) {
+        await api
+          .updateCategory(editingId, {
+            name_fr: nameFr.trim(),
+            name_ar: nameAr.trim() || nameFr.trim(),
+            description: description.trim() || null,
+            is_active: isActive,
+          } as any)
+          .catch(() => {});
+      }
       updateCategories((prev) =>
         prev.map((c) =>
           c.id === editingId
@@ -159,10 +193,23 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
     }
 
     const slug = nameFr.trim();
+    let createdId = `cat-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api
+        .createCategory({
+          name_fr: nameFr.trim(),
+          name_ar: nameAr.trim() || nameFr.trim(),
+          code: slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30) || `CAT_${Date.now()}`,
+          description: description.trim() || null,
+          is_active: isActive,
+        } as any)
+        .catch(() => null);
+      if (created?.id) createdId = String(created.id);
+    }
     updateCategories((prev) => [
       ...prev,
       {
-        id: `cat-${Date.now()}`,
+        id: createdId,
         nameFr: nameFr.trim(),
         nameAr: nameAr.trim() || nameFr.trim(),
         slug,
@@ -176,9 +223,12 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
     resetForm();
   };
 
-  const handleDelete = (e: React.MouseEvent, cat: CategoryItem) => {
+  const handleDelete = async (e: React.MouseEvent, cat: CategoryItem) => {
     e.stopPropagation();
     if (cat.productsCount > 0) return;
+    if (getAuthToken()) {
+      await api.deleteCategory(cat.id).catch(() => {});
+    }
     updateCategories((prev) => prev.filter((c) => c.id !== cat.id));
     if (editingId === cat.id) resetForm();
   };

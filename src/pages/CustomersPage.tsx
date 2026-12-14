@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { CustomerItem, CustomerType, PriceLevel } from '../types';
 
 const INITIAL_CUSTOMERS: CustomerItem[] = [];
@@ -8,6 +9,29 @@ const INITIAL_CUSTOMERS: CustomerItem[] = [];
 export const CustomersPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [customers, setCustomers] = useState<CustomerItem[]>(INITIAL_CUSTOMERS);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listCustomers()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setCustomers(
+          rows.map((c: any) => ({
+            id: String(c.id),
+            name: String(c.name || ''),
+            customerType: (c.customer_type || 'individual') as CustomerType,
+            phone: String(c.phone || ''),
+            address: String(c.address || ''),
+            defaultPriceLevel: (c.default_price_level === 'wholesale' ? 'wholesale' : 'retail') as PriceLevel,
+            creditLimitDzd: Number(c.credit_limit_dzd ?? 0),
+            balanceDueDzd: Number(c.total_balance_due_dzd ?? 0),
+            accountCreditDzd: Number(c.account_credit_dzd ?? 0),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -82,12 +106,25 @@ export const CustomersPage: React.FC = () => {
     );
   }, [customers, search]);
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    let createdId = `cust-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api
+        .createCustomer({
+          name: name.trim(),
+          customer_type: customerType,
+          phone: phone.trim() || null,
+          default_price_level: priceLevel,
+          credit_limit_dzd: creditLimit,
+        })
+        .catch(() => null);
+      if (created?.id) createdId = String(created.id);
+    }
     setCustomers((prev) => [
       {
-        id: `cust-${Date.now()}`,
+        id: createdId,
         name: name.trim(),
         customerType,
         phone: phone.trim(),
@@ -104,9 +141,18 @@ export const CustomersPage: React.FC = () => {
     setCreateOpen(false);
   };
 
-  const handleRecordPayment = (e: React.FormEvent) => {
+  const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payTarget || payAmount <= 0) return;
+    if (getAuthToken()) {
+      await api
+        .recordCustomerPayment(payTarget.id, {
+          method: 'cash',
+          amount_dzd: payAmount,
+          as_account_credit: true,
+        })
+        .catch(() => {});
+    }
     setCustomers((prev) =>
       prev.map((c) => {
         if (c.id !== payTarget.id) return c;

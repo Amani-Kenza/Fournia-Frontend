@@ -1,13 +1,41 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Search } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { StockMovementItem, StockMovementType } from '../types';
 
 const INITIAL_MOVEMENTS: StockMovementItem[] = [];
 
 export const StockMovementsPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
-  const [movements] = useState<StockMovementItem[]>(INITIAL_MOVEMENTS);
+  const [movements, setMovements] = useState<StockMovementItem[]>(INITIAL_MOVEMENTS);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listStockMovements()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setMovements(
+          rows.map((m: any) => ({
+            id: String(m.id),
+            productId: String(m.product_id),
+            sku: String(m.product?.sku || ''),
+            nameFr: String(m.product?.name_fr || ''),
+            nameAr: String(m.product?.name_ar || ''),
+            movementType: (m.movement_type || 'adjustment') as StockMovementType,
+            quantityDeltaBase: Number(m.quantity_delta_base ?? 0),
+            beforeQtyBase: Number(m.before_quantity_base ?? 0),
+            afterQtyBase: Number(m.after_quantity_base ?? 0),
+            unit: String(m.product?.base_unit?.code || 'pcs'),
+            userName: String(m.user?.name || 'Système'),
+            reason: String(m.reason || ''),
+            createdAt: String(m.created_at || '').slice(0, 16).replace('T', ' '),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
 

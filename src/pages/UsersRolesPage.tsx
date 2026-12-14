@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, DatabaseBackup, History, Plus, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { RoleCode } from '../types';
 
 interface StaffRow {
@@ -25,8 +26,54 @@ export const UsersRolesPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [tab, setTab] = useState<AdminTab>('users');
   const [staff, setStaff] = useState<StaffRow[]>(INITIAL_STAFF);
+  const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
   const [backups, setBackups] = useState(INITIAL_BACKUPS);
   const [createOpen, setCreateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    Promise.all([
+      api.listUsers().catch(() => []),
+      api.listAuditLogs().catch(() => []),
+      api.listBackups().catch(() => []),
+    ]).then(([userRows, auditRes, backupRows]) => {
+      if (Array.isArray(userRows) && userRows.length > 0) {
+        setStaff(
+          userRows.map((u: any) => ({
+            id: String(u.id),
+            name: String(u.name || ''),
+            email: String(u.email || ''),
+            role: (u.roles?.[0]?.code || 'cashier') as RoleCode,
+            isActive: u.is_active !== false,
+          }))
+        );
+      }
+      const logsArr = Array.isArray((auditRes as any)?.data) ? (auditRes as any).data : Array.isArray(auditRes) ? auditRes : [];
+      if (logsArr.length > 0) {
+        setAuditLogs(
+          logsArr.map((l: any) => ({
+            id: String(l.id),
+            date: String(l.created_at || '').slice(0, 16).replace('T', ' '),
+            user: String(l.user?.name || 'Système'),
+            action: String(l.action || ''),
+            entity: String(l.entity_type || ''),
+          }))
+        );
+      }
+      if (Array.isArray(backupRows)) {
+        setBackups(
+          backupRows.map((b: any) => ({
+            id: String(b.id),
+            date: String(b.completed_at || b.created_at || '').slice(0, 16).replace('T', ' '),
+            type: String(b.backup_type || 'manual'),
+            status: String(b.status || 'completed'),
+            file: String(b.file_path || '').split(/[/\\]/).pop() || 'backup.sql.gz',
+            sizeKb: Math.round(Number(b.size_bytes ?? 0) / 1024),
+          }))
+        );
+      }
+    });
+  }, []);
 
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -64,19 +111,48 @@ export const UsersRolesPage: React.FC = () => {
     [locale]
   );
 
-  const handleAddUser = (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) return;
+    let createdId = `u-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api
+        .createUser({
+          name: newName.trim(),
+          email: newEmail.trim(),
+          password: `Fournia${Date.now()}!`,
+          role_code: newRole,
+        })
+        .catch(() => null);
+      if (created?.id) createdId = String(created.id);
+    }
     setStaff((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, name: newName.trim(), email: newEmail.trim(), role: newRole, isActive: true },
+      { id: createdId, name: newName.trim(), email: newEmail.trim(), role: newRole, isActive: true },
     ]);
     setNewName('');
     setNewEmail('');
     setCreateOpen(false);
   };
 
-  const handleBackup = () => {
+  const handleBackup = async () => {
+    if (getAuthToken()) {
+      const created: any = await api.triggerBackup().catch(() => null);
+      if (created?.id) {
+        setBackups((prev) => [
+          {
+            id: String(created.id),
+            date: String(created.completed_at || new Date().toISOString()).slice(0, 16).replace('T', ' '),
+            type: String(created.backup_type || 'manual'),
+            status: String(created.status || 'completed'),
+            file: String(created.file_path || '').split(/[/\\]/).pop() || 'backup.sql.gz',
+            sizeKb: Math.round(Number(created.size_bytes ?? 0) / 1024),
+          },
+          ...prev,
+        ]);
+        return;
+      }
+    }
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
     setBackups((prev) => [
       {
@@ -181,9 +257,12 @@ export const UsersRolesPage: React.FC = () => {
                   <td className="py-3.5 px-4">
                     <button
                       type="button"
-                      onClick={() =>
-                        setStaff((prev) => prev.map((s) => (s.id === u.id ? { ...s, isActive: !s.isActive } : s)))
-                      }
+                      onClick={async () => {
+                        if (getAuthToken()) {
+                          await api.toggleUserStatus(u.id).catch(() => {});
+                        }
+                        setStaff((prev) => prev.map((s) => (s.id === u.id ? { ...s, isActive: !s.isActive } : s)));
+                      }}
                       className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                         u.isActive ? 'bg-success-container text-on-success-container' : 'bg-surface-container-high text-on-surface-variant'
                       }`}
@@ -210,7 +289,7 @@ export const UsersRolesPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {INITIAL_AUDIT_LOGS.map((log) => (
+              {auditLogs.map((log) => (
                 <tr key={log.id}>
                   <td className="py-3 px-4 font-mono text-xs text-on-surface-variant">{log.date}</td>
                   <td className="py-3 px-4 font-medium">{log.user}</td>
@@ -247,9 +326,12 @@ export const UsersRolesPage: React.FC = () => {
                   <td className="py-3 px-4 text-right rtl:text-left">
                     <button
                       type="button"
-                      onClick={() =>
-                        setBackups((prev) => prev.map((x) => (x.id === b.id ? { ...x, status: 'restored' } : x)))
-                      }
+                      onClick={async () => {
+                        if (getAuthToken()) {
+                          await api.restoreBackup(b.id).catch(() => {});
+                        }
+                        setBackups((prev) => prev.map((x) => (x.id === b.id ? { ...x, status: 'restored' } : x)));
+                      }}
                       className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-outline-variant text-xs font-semibold text-primary hover:bg-surface-container-low"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />

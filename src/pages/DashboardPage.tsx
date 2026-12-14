@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, ChevronRight } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { NavSection } from '../types';
 
 export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => void }> = ({
@@ -9,9 +10,58 @@ export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => voi
   const { locale } = useI18n();
   const isAr = locale === 'ar';
 
-  const recentSales: Array<{ id: string; customer: string; status: string; total: number }> = [];
+  const [salesTodayDzd, setSalesTodayDzd] = useState(0);
+  const [salesTodayCount, setSalesTodayCount] = useState(0);
+  const [cashOpen, setCashOpen] = useState(false);
+  const [cashExpectedDzd, setCashExpectedDzd] = useState(0);
+  const [pendingPurchasesCount, setPendingPurchasesCount] = useState(0);
+  const [recentSales, setRecentSales] = useState<Array<{ id: string; customer: string; status: string; total: number }>>([]);
+  const [watchlist, setWatchlist] = useState<Array<{ name: string; sku: string; left: number; critical: boolean }>>([]);
 
-  const watchlist: Array<{ name: string; sku: string; left: number; critical: boolean }> = [];
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    Promise.all([
+      api.getReportSummary('today').catch(() => null),
+      api.listSales().catch(() => []),
+      api.listInventoryAlerts().catch(() => []),
+      api.listCashSessions().catch(() => []),
+      api.listPurchases().catch(() => []),
+    ]).then(([summaryRes, salesRows, alertRows, cashRows, purRows]) => {
+      if (summaryRes && typeof summaryRes === 'object') {
+        const s: any = summaryRes;
+        setSalesTodayDzd(Number(s.sales_total_dzd ?? 0));
+        setSalesTodayCount(Number(s.sales_count ?? 0));
+      }
+      if (Array.isArray(salesRows)) {
+        setRecentSales(
+          salesRows.slice(0, 6).map((s: any) => ({
+            id: String(s.invoice_number || s.id),
+            customer: String(s.customer_name || 'Client comptoir'),
+            status: String(s.payment_status || s.status || 'paid'),
+            total: Number(s.total_dzd ?? 0),
+          }))
+        );
+      }
+      if (Array.isArray(alertRows)) {
+        setWatchlist(
+          alertRows.slice(0, 6).map((a: any) => ({
+            name: String(a.product?.name_fr || a.name_fr || ''),
+            sku: String(a.product?.sku || a.sku || ''),
+            left: Number(a.quantity_base ?? 0),
+            critical: Number(a.quantity_base ?? 0) <= 0,
+          }))
+        );
+      }
+      if (Array.isArray(cashRows) && cashRows.length > 0) {
+        const latest: any = cashRows[0];
+        setCashOpen(latest.status === 'open');
+        setCashExpectedDzd(Number(latest.expected_cash_dzd ?? 0));
+      }
+      if (Array.isArray(purRows)) {
+        setPendingPurchasesCount(purRows.filter((p: any) => p.status !== 'received').length);
+      }
+    });
+  }, []);
 
   return (
     <div className="flex flex-col gap-6">
@@ -56,10 +106,10 @@ export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => voi
             </span>
           </div>
           <p className="font-headline text-[22px] font-semibold text-on-surface tabular-nums">
-            {formatDzd(0, locale)}
+            {formatDzd(salesTodayDzd, locale)}
           </p>
           <p className="text-[12px] text-on-surface-variant">
-            {isAr ? '0 طلبيات' : '0 commandes'}
+            {isAr ? `${salesTodayCount} طلبيات` : `${salesTodayCount} commandes`}
           </p>
         </article>
 
@@ -69,11 +119,11 @@ export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => voi
               {isAr ? 'الصندوق' : 'Caisse enregistreuse'}
             </span>
             <span className="text-[11px] font-semibold rounded-full bg-surface-container-high text-on-surface-variant px-2 py-0.5">
-              {isAr ? 'مغلق' : 'Fermée'}
+              {cashOpen ? (isAr ? 'مفتوح' : 'Ouverte') : (isAr ? 'مغلق' : 'Fermée')}
             </span>
           </div>
           <p className="font-headline text-[22px] font-semibold text-on-surface tabular-nums">
-            {formatDzd(0, locale)}
+            {formatDzd(cashExpectedDzd, locale)}
           </p>
           <p className="text-[12px] text-on-surface-variant">
             {isAr ? 'الدرج #1' : 'Tiroir #1'}
@@ -90,10 +140,10 @@ export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => voi
             </span>
           </div>
           <p className="font-headline text-[22px] font-semibold text-on-surface tabular-nums">
-            0 SKUs
+            {watchlist.length} SKUs
           </p>
           <p className="text-[12px] text-on-surface-variant">
-            {isAr ? 'لا توجد تنبيهات' : 'Aucune alerte'}
+            {watchlist.length > 0 ? (isAr ? 'تنبيهات نشطة' : 'Alertes actives') : (isAr ? 'لا توجد تنبيهات' : 'Aucune alerte')}
           </p>
         </article>
 
@@ -107,7 +157,7 @@ export const DashboardPage: React.FC<{ onNavigate?: (section: NavSection) => voi
             </span>
           </div>
           <p className="font-headline text-[22px] font-semibold text-on-surface tabular-nums">
-            {isAr ? '0 طلبيات' : '0 bon'}
+            {isAr ? `${pendingPurchasesCount} طلبيات` : `${pendingPurchasesCount} bon`}
           </p>
           <p className="text-[12px] text-on-surface-variant">
             {isAr ? 'لا توجد طلبيات معلقة' : 'Aucune réception en attente'}

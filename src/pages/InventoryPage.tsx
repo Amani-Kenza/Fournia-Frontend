@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { InventoryCountRecord, StockBalanceItem, StockBatchItem } from '../types';
 
 const INITIAL_BALANCES: StockBalanceItem[] = [];
@@ -27,8 +28,75 @@ export const InventoryPage: React.FC = () => {
   const [tab, setTab] = useState<InventoryTab>('balances');
   const [search, setSearch] = useState('');
   const [balances, setBalances] = useState<StockBalanceItem[]>(INITIAL_BALANCES);
-  const [batches] = useState<StockBatchItem[]>(INITIAL_BATCHES);
+  const [batches, setBatches] = useState<StockBatchItem[]>(INITIAL_BATCHES);
   const [counts, setCounts] = useState<InventoryCountRecord[]>(INITIAL_COUNTS);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    Promise.all([
+      api.listInventoryBalances().catch(() => []),
+      api.listInventoryBatches().catch(() => []),
+      api.listInventoryCounts().catch(() => []),
+    ]).then(([balRows, batchRows, countRows]) => {
+      if (Array.isArray(balRows)) {
+        setBalances(
+          balRows.map((b: any) => ({
+            id: String(b.id),
+            productId: String(b.product_id),
+            sku: String(b.product?.sku || ''),
+            nameFr: String(b.product?.name_fr || ''),
+            nameAr: String(b.product?.name_ar || ''),
+            location: String(b.location?.name_fr || 'Magasin Principal'),
+            quantityBase: Number(b.quantity_base ?? 0),
+            unit: String(b.product?.base_unit?.code || 'pcs'),
+            minStock: Number(b.product?.min_stock ?? 0),
+            wacCostDzd: Number(b.weighted_avg_cost_dzd ?? 0),
+            trackExpiry: Boolean(b.product?.track_expiry),
+          }))
+        );
+      }
+      if (Array.isArray(batchRows)) {
+        setBatches(
+          batchRows.map((bt: any) => ({
+            id: String(bt.id),
+            productId: String(bt.product_id),
+            sku: String(bt.product?.sku || ''),
+            nameFr: String(bt.product?.name_fr || ''),
+            nameAr: String(bt.product?.name_ar || ''),
+            batchNumber: String(bt.batch_number || ''),
+            location: String(bt.location?.name_fr || 'Magasin Principal'),
+            expiryDate: String(bt.expiry_date || ''),
+            quantityBase: Number(bt.quantity_base ?? 0),
+            unit: String(bt.product?.base_unit?.code || 'pcs'),
+          }))
+        );
+      }
+      if (Array.isArray(countRows)) {
+        setCounts(
+          countRows.map((c: any) => ({
+            id: String(c.id),
+            referenceCode: String(c.reference_code || ''),
+            location: String(c.location?.name_fr || 'Magasin Principal'),
+            status: c.status === 'approved' ? 'approved' : 'pending_approval',
+            notes: String(c.notes || ''),
+            createdAt: String(c.created_at || '').slice(0, 16).replace('T', ' '),
+            items: Array.isArray(c.items)
+              ? c.items.map((it: any) => ({
+                  productId: String(it.product_id),
+                  sku: String(it.product?.sku || ''),
+                  nameFr: String(it.product?.name_fr || ''),
+                  nameAr: String(it.product?.name_ar || ''),
+                  unit: String(it.product?.base_unit?.code || 'pcs'),
+                  expectedQtyBase: Number(it.expected_qty_base ?? 0),
+                  countedQtyBase: Number(it.counted_qty_base ?? 0),
+                  varianceQtyBase: Number(it.variance_qty_base ?? 0),
+                }))
+              : [],
+          }))
+        );
+      }
+    });
+  }, []);
 
   const [adjustItem, setAdjustItem] = useState<StockBalanceItem | null>(null);
   const [adjustDelta, setAdjustDelta] = useState<number>(0);
@@ -153,7 +221,7 @@ export const InventoryPage: React.FC = () => {
     [batches]
   );
 
-  const handleSaveAdjust = (e: React.FormEvent) => {
+  const handleSaveAdjust = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustItem || adjustDelta === 0 || !adjustReason.trim()) return;
     const nextQty = adjustItem.quantityBase + adjustDelta;
@@ -165,6 +233,19 @@ export const InventoryPage: React.FC = () => {
       );
       return;
     }
+    if (getAuthToken()) {
+      try {
+        await api.adjustStock({
+          product_id: adjustItem.productId,
+          quantity_delta_base: adjustDelta,
+          movement_type: 'adjustment',
+          reason: adjustReason.trim(),
+        });
+      } catch (err: any) {
+        setAdjustError(err?.message || 'Erreur lors de l’ajustement.');
+        return;
+      }
+    }
     setBalances((prev) =>
       prev.map((b) => (b.id === adjustItem.id ? { ...b, quantityBase: nextQty } : b))
     );
@@ -172,10 +253,13 @@ export const InventoryPage: React.FC = () => {
     setAdjustError(null);
   };
 
-  const handleApproveCount = (countId: string) => {
+  const handleApproveCount = async (countId: string) => {
     const target = counts.find((c) => c.id === countId);
     if (!target || target.status === 'approved') return;
 
+    if (getAuthToken()) {
+      await api.approveInventoryCount(countId).catch(() => {});
+    }
     setBalances((prev) =>
       prev.map((bal) => {
         const line = target.items.find((i) => i.productId === bal.productId);
@@ -185,14 +269,24 @@ export const InventoryPage: React.FC = () => {
     setCounts((prev) => prev.map((c) => (c.id === countId ? { ...c, status: 'approved' } : c)));
   };
 
-  const handleCreateCount = (e: React.FormEvent) => {
+  const handleCreateCount = async (e: React.FormEvent) => {
     e.preventDefault();
     const target = balances.find((b) => b.productId === countProductId);
     if (!target) return;
     const variance = countedQty - target.quantityBase;
+    let createdId = `cnt-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api
+        .createInventoryCount({
+          notes: countNote.trim() || 'Comptage manuel',
+          items: [{ product_id: target.productId, counted_qty_base: countedQty }],
+        })
+        .catch(() => null);
+      if (created?.id) createdId = String(created.id);
+    }
     setCounts((prev) => [
       {
-        id: `cnt-${Date.now()}`,
+        id: createdId,
         referenceCode: `CNT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${prev.length + 1}`,
         location: target.location,
         status: 'pending_approval',

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ChevronRight, Download, Printer } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 
 type ReportKey =
   | 'sales'
@@ -31,6 +32,49 @@ export const ReportsPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [period, setPeriod] = useState<'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'custom'>('this_month');
   const [activeReport, setActiveReport] = useState<ReportKey>('sales');
+  const [reportRows, setReportRows] = useState<Array<{ label: string; metric: string; amountDzd: number }>>([]);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .getReport(activeReport, period)
+      .then((res: any) => {
+        if (activeReport === 'gross_profit' && res && typeof res === 'object' && !Array.isArray(res)) {
+          const rev = Number(res.revenue_dzd ?? 0);
+          const cogs = Number(res.cogs_dzd ?? 0);
+          setReportRows([
+            { label: 'Chiffre d’affaires', metric: 'Ventes complétées', amountDzd: rev },
+            { label: 'Coût des marchandises (COGS)', metric: 'Coût pondéré', amountDzd: cogs },
+            { label: 'Marge brute', metric: 'Net', amountDzd: Math.round((rev - cogs) * 100) / 100 },
+          ]);
+          return;
+        }
+        if (!Array.isArray(res)) {
+          setReportRows([]);
+          return;
+        }
+        setReportRows(
+          res.map((r: any) => ({
+            label: String(
+              r.invoice_number ||
+                r.reference_number ||
+                r.product?.name_fr ||
+                r.name ||
+                r.company_name ||
+                r.title ||
+                r.opened_at ||
+                r.id ||
+                '-'
+            ),
+            metric: String(r.status || r.payment_status || r.qty_base || r.quantity_base || r.category?.name_fr || '-'),
+            amountDzd: Number(
+              r.total_dzd ?? r.revenue_dzd ?? r.valuation_dzd ?? r.balance_due_dzd ?? r.amount_dzd ?? r.expected_cash_dzd ?? 0
+            ),
+          }))
+        );
+      })
+      .catch(() => setReportRows([]));
+  }, [activeReport, period]);
 
   const copy = useMemo(
     () =>
@@ -68,21 +112,7 @@ export const ReportsPage: React.FC = () => {
     [locale]
   );
 
-  const reportRows = useMemo(() => {
-    const map: Record<ReportKey, Array<{ label: string; metric: string; amountDzd: number }>> = {
-      sales: [],
-      product_performance: [],
-      gross_profit: [],
-      inventory_valuation: [],
-      stock_alerts: [],
-      purchases: [],
-      customer_balances: [],
-      supplier_balances: [],
-      expenses: [],
-      cash_register: [],
-    };
-    return map[activeReport];
-  }, [activeReport]);
+
 
   const handleExportCsv = () => {
     const header = ['Report', 'Period', 'Label', 'Metric', 'Amount DZD'];

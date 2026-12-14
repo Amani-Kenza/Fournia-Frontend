@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, ChevronRight, Printer, RotateCcw, Search, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { ReturnCondition, SaleRecord } from '../types';
 
 const INITIAL_SALES: SaleRecord[] = [];
@@ -14,6 +15,49 @@ export const SalesPage: React.FC<SalesPageProps> = ({ sales: controlledSales, on
   const { locale, isRtl } = useI18n();
   const [internalSales, setInternalSales] = useState<SaleRecord[]>(INITIAL_SALES);
   const sales = controlledSales ?? internalSales;
+
+  useEffect(() => {
+    if (controlledSales || !getAuthToken()) return;
+    api
+      .listSales()
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        const mapped: SaleRecord[] = rows.map((s: any) => ({
+          id: String(s.id),
+          invoiceNumber: String(s.invoice_number || ''),
+          customerName: String(s.customer_name || 'Client comptoir'),
+          priceLevel: s.price_level === 'wholesale' ? 'wholesale' : 'retail',
+          status: s.status === 'cancelled' ? 'cancelled' : 'completed',
+          paymentStatus: s.payment_status || 'paid',
+          subtotalDzd: Number(s.subtotal_dzd ?? 0),
+          discountDzd: Number(s.discount_dzd ?? 0),
+          totalDzd: Number(s.total_dzd ?? 0),
+          paidDzd: Number(s.paid_dzd ?? 0),
+          balanceDueDzd: Number(s.balance_due_dzd ?? 0),
+          payments: Array.isArray(s.payments)
+            ? s.payments.map((p: any) => ({ method: p.method || 'cash', amountDzd: Number(p.amount_dzd ?? 0) }))
+            : [],
+          items: Array.isArray(s.items)
+            ? s.items.map((it: any) => ({
+                id: String(it.id),
+                productId: String(it.product_id),
+                sku: String(it.product?.sku || ''),
+                nameFr: String(it.product?.name_fr || ''),
+                nameAr: String(it.product?.name_ar || ''),
+                unitLabel: String(it.unit?.code || 'pcs'),
+                quantity: Number(it.quantity_entered ?? it.quantity_base ?? 1),
+                unitPriceDzd: Number(it.unit_price_dzd ?? 0),
+                discountDzd: Number(it.discount_dzd ?? 0),
+                lineTotalDzd: Number(it.line_total_dzd ?? 0),
+              }))
+            : [],
+          cancellationReason: s.cancellation_reason || undefined,
+          createdAt: String(s.created_at || '').slice(0, 16).replace('T', ' '),
+        }));
+        setInternalSales(mapped);
+      })
+      .catch(() => {});
+  }, [controlledSales]);
 
   const updateSales = (updater: (prev: SaleRecord[]) => SaleRecord[]) => {
     const next = updater(sales);
@@ -102,9 +146,12 @@ export const SalesPage: React.FC<SalesPageProps> = ({ sales: controlledSales, on
     );
   }, [sales, search]);
 
-  const handleConfirmCancel = (e: React.FormEvent) => {
+  const handleConfirmCancel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelTarget || !cancelReason.trim()) return;
+    if (getAuthToken()) {
+      await api.cancelSale(cancelTarget.id, cancelReason.trim()).catch(() => {});
+    }
     updateSales((prev) =>
       prev.map((s) =>
         s.id === cancelTarget.id ? { ...s, status: 'cancelled', cancellationReason: cancelReason.trim() } : s
@@ -114,9 +161,23 @@ export const SalesPage: React.FC<SalesPageProps> = ({ sales: controlledSales, on
     setCancelReason('');
   };
 
-  const handleConfirmReturn = (e: React.FormEvent) => {
+  const handleConfirmReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnTarget) return;
+    if (getAuthToken() && returnTarget.items.length > 0) {
+      await api
+        .processSaleReturn(returnTarget.id, {
+          reason: returnReason.trim() || undefined,
+          items: [
+            {
+              sale_item_id: returnTarget.items[0].id,
+              quantity_base: returnQty,
+              condition: returnCondition,
+            },
+          ],
+        })
+        .catch(() => {});
+    }
     setReturnSuccess(
       locale === 'ar'
         ? `تم تسجيل مرتجع (${returnCondition}) للفاتورة ${returnTarget.invoiceNumber}.`

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Lock, Unlock } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { CashSessionRecord } from '../types';
 
 const INITIAL_SESSION: CashSessionRecord = {
@@ -20,6 +21,38 @@ export const CashRegisterPage: React.FC = () => {
   const [moveAmount, setMoveAmount] = useState<number>(0);
   const [moveReason, setMoveReason] = useState('');
   const [countedCash, setCountedCash] = useState<number>(0);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listCashSessions()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const latest = rows[0];
+        const expected = Number(latest.expected_cash_dzd ?? 0);
+        setSession({
+          id: String(latest.id),
+          status: latest.status === 'open' ? 'open' : 'closed',
+          openingFloatDzd: Number(latest.opening_float_dzd ?? 0),
+          expectedCashDzd: expected,
+          countedCashDzd: latest.counted_cash_dzd != null ? Number(latest.counted_cash_dzd) : undefined,
+          varianceDzd: latest.variance_dzd != null ? Number(latest.variance_dzd) : undefined,
+          openedAt: String(latest.opened_at || '').slice(0, 16).replace('T', ' '),
+          closedAt: latest.closed_at ? String(latest.closed_at).slice(0, 16).replace('T', ' ') : undefined,
+          movements: Array.isArray(latest.movements)
+            ? latest.movements.map((m: any) => ({
+                id: String(m.id),
+                direction: m.direction === 'outflow' ? 'outflow' : 'inflow',
+                amountDzd: Number(m.amount_dzd ?? 0),
+                reason: String(m.reason || ''),
+                createdAt: String(m.created_at || '').slice(0, 16).replace('T', ' '),
+              }))
+            : [],
+        });
+        setCountedCash(expected);
+      })
+      .catch(() => {});
+  }, []);
 
   const copy = useMemo(
     () =>
@@ -65,9 +98,18 @@ export const CashRegisterPage: React.FC = () => {
     [locale]
   );
 
-  const handleAddMovement = (e: React.FormEvent) => {
+  const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (session.status !== 'open' || moveAmount <= 0 || !moveReason.trim()) return;
+    if (getAuthToken()) {
+      await api
+        .addCashMovement(session.id, {
+          direction,
+          amount_dzd: moveAmount,
+          reason: moveReason.trim(),
+        })
+        .catch(() => {});
+    }
     const delta = direction === 'inflow' ? moveAmount : -moveAmount;
     const nextExpected = Math.max(0, session.expectedCashDzd + delta);
     setSession((prev) => ({
@@ -89,8 +131,15 @@ export const CashRegisterPage: React.FC = () => {
     setMoveReason('');
   };
 
-  const handleClose = () => {
+  const handleClose = async () => {
     if (session.status !== 'open') return;
+    if (getAuthToken()) {
+      await api
+        .closeCashSession(session.id, {
+          counted_cash_dzd: countedCash,
+        })
+        .catch(() => {});
+    }
     const variance = countedCash - session.expectedCashDzd;
     setSession((prev) => ({
       ...prev,
@@ -101,9 +150,14 @@ export const CashRegisterPage: React.FC = () => {
     }));
   };
 
-  const handleOpenNew = () => {
+  const handleOpenNew = async () => {
+    let sessionId = `cs-${Date.now()}`;
+    if (getAuthToken()) {
+      const created: any = await api.openCashSession(openingFloat).catch(() => null);
+      if (created?.id) sessionId = String(created.id);
+    }
     setSession({
-      id: `cs-${Date.now()}`,
+      id: sessionId,
       status: 'open',
       openingFloatDzd: openingFloat,
       expectedCashDzd: openingFloat,

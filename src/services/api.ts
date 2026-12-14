@@ -373,4 +373,52 @@ export const api = {
   async restoreBackup(id: string): Promise<unknown> {
     return requestJson(`/backups/${id}/restore`, { method: 'POST' });
   },
+
+  async listUnits(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/units');
+  },
+
+  async createUnit(payload: Record<string, unknown>): Promise<unknown> {
+    return requestJson('/units', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async listBrands(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/brands');
+  },
+
+  async listInventoryAlerts(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/inventory/alerts');
+  },
+
+  async listExpenseCategories(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/expense-categories');
+  },
+
+  async listUsers(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/users');
+  },
+
+  async createUser(payload: Record<string, unknown>): Promise<unknown> {
+    return requestJson('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async toggleUserStatus(id: string): Promise<unknown> {
+    return requestJson(`/users/${id}/toggle-status`, {
+      method: 'PATCH',
+    });
+  },
+
+  async listRoles(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/roles');
+  },
+
+  async listAuditLogs(): Promise<unknown[]> {
+    return requestJson<unknown[]>('/audit-logs');
+  },
 };

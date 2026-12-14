@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Plus, Receipt, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { ExpenseItem } from '../types';
 
 const INITIAL_EXPENSES: ExpenseItem[] = [];
@@ -19,6 +20,28 @@ export const ExpensesPage: React.FC = () => {
   const { locale, isRtl } = useI18n();
   const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES);
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listExpenses()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows)) return;
+        setExpenses(
+          rows.map((e: any) => ({
+            id: String(e.id),
+            categoryCode: String(e.category?.code || 'other'),
+            categoryLabelFr: String(e.category?.name_fr || 'Autre'),
+            categoryLabelAr: String(e.category?.name_ar || 'أخرى'),
+            title: String(e.title || ''),
+            amountDzd: Number(e.amount_dzd ?? 0),
+            paymentMethod: e.payment_method || 'cash',
+            expenseDate: String(e.expense_date || '').slice(0, 10),
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
 
   const [categoryCode, setCategoryCode] = useState('transport');
   const [title, setTitle] = useState('');
@@ -69,13 +92,30 @@ export const ExpensesPage: React.FC = () => {
 
   const totalDzd = useMemo(() => expenses.reduce((sum, e) => sum + e.amountDzd, 0), [expenses]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || amountDzd <= 0) return;
     const cat = EXPENSE_CATEGORIES.find((c) => c.code === categoryCode) ?? EXPENSE_CATEGORIES[0];
+    let createdId = `exp-${Date.now()}`;
+    if (getAuthToken()) {
+      const cats: any[] = await api.listExpenseCategories().catch(() => []);
+      const matched = cats.find((c: any) => c.code === cat.code) || cats[0];
+      if (matched?.id) {
+        const created: any = await api
+          .createExpense({
+            expense_category_id: matched.id,
+            title: title.trim(),
+            amount_dzd: amountDzd,
+            payment_method: 'cash',
+            expense_date: expenseDate,
+          })
+          .catch(() => null);
+        if (created?.id) createdId = String(created.id);
+      }
+    }
     setExpenses((prev) => [
       {
-        id: `exp-${Date.now()}`,
+        id: createdId,
         categoryCode: cat.code,
         categoryLabelFr: cat.fr,
         categoryLabelAr: cat.ar,

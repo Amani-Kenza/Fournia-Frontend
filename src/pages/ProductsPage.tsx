@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronRight,
   Download,
@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { Product, ProductCategory } from '../types';
 import { ProductFormPage } from './ProductFormPage';
 
@@ -88,6 +89,45 @@ export const ProductsPage: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [importMessage, setImportMessage] = useState<string | null>(null);
+
+  const mapBackendProduct = (p: any): Product => {
+    const catName = String(p.category?.name_fr || p.category?.code || '');
+    const cat: ProductCategory =
+      catName.toLowerCase().includes('fond') ? 'Fondant & Paste'
+      : catName.toLowerCase().includes('choc') ? 'Chocolate'
+      : catName.toLowerCase().includes('décor') || catName.toLowerCase().includes('decor') ? 'Cake Decoration'
+      : catName.toLowerCase().includes('outil') || catName.toLowerCase().includes('tool') ? 'Tools & Moulds'
+      : 'Packaging';
+    return {
+      id: String(p.id),
+      sku: String(p.sku || ''),
+      barcode: String(p.barcode || ''),
+      nameFr: String(p.name_fr || ''),
+      nameAr: String(p.name_ar || p.name_fr || ''),
+      category: cat,
+      brand: String(p.brand?.name || 'Fournia'),
+      costDzd: Number(p.cost_dzd ?? 0),
+      retailPriceDzd: Number(p.retail_price_dzd ?? 0),
+      wholesalePriceDzd: Number(p.wholesale_price_dzd ?? 0),
+      minPriceDzd: Number(p.min_price_dzd ?? 0),
+      stock: Number(p.stock_balance ?? p.stock ?? 0),
+      unit: String(p.base_unit?.code || p.baseUnit?.code || 'pcs'),
+      minStock: Number(p.min_stock ?? 0),
+      status: p.is_active === false ? 'Inactive' : 'Active',
+      description: p.description || undefined,
+    };
+  };
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listProducts()
+      .then((res: any) => {
+        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        setProducts(rows.map(mapBackendProduct));
+      })
+      .catch(() => {});
+  }, []);
 
   const copy = useMemo(
     () =>
@@ -235,10 +275,50 @@ export const ProductsPage: React.FC = () => {
     setViewMode('edit');
   };
 
-  const handleSaveProduct = (saved: Product) => {
+  const handleSaveProduct = async (saved: Product) => {
+    let finalProduct = saved;
+    if (getAuthToken()) {
+      try {
+        const [cats, units]: [any[], any[]] = await Promise.all([
+          api.listCategories().catch(() => []),
+          api.listUnits().catch(() => []),
+        ]);
+        const matchedCat =
+          cats.find((c: any) => String(c.name_fr || '').toLowerCase().includes(saved.category.toLowerCase().split(' ')[0])) ||
+          cats[0];
+        const matchedUnit =
+          units.find((u: any) => String(u.code || '').toLowerCase() === String(saved.unit || 'pcs').toLowerCase()) ||
+          units[0];
+        const payload = {
+          sku: saved.sku,
+          barcode: saved.barcode || null,
+          name_fr: saved.nameFr,
+          name_ar: saved.nameAr || saved.nameFr,
+          description: saved.description || null,
+          category_id: matchedCat?.id,
+          base_unit_id: matchedUnit?.id,
+          cost_dzd: saved.costDzd,
+          retail_price_dzd: saved.retailPriceDzd,
+          wholesale_price_dzd: saved.wholesalePriceDzd,
+          min_stock: saved.minStock,
+          is_active: saved.status === 'Active',
+        };
+        const existsInList = products.some((p) => p.id === saved.id);
+        const resp: any = existsInList
+          ? await api.updateProduct(saved.id, payload)
+          : await api.createProduct(payload);
+        if (resp?.id) {
+          finalProduct = mapBackendProduct(resp);
+        }
+      } catch {
+        // Keep local optimistic update if request fails
+      }
+    }
     setProducts((prev) => {
-      const exists = prev.some((p) => p.id === saved.id);
-      return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
+      const exists = prev.some((p) => p.id === saved.id || p.id === finalProduct.id);
+      return exists
+        ? prev.map((p) => (p.id === saved.id || p.id === finalProduct.id ? finalProduct : p))
+        : [finalProduct, ...prev];
     });
     setEditingProduct(null);
     setViewMode('list');
@@ -269,13 +349,28 @@ export const ProductsPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const handleImportCsv = (e: React.FormEvent) => {
+  const handleImportCsv = async (e: React.FormEvent) => {
     e.preventDefault();
     const lines = csvText
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length === 0) return;
+
+    if (getAuthToken()) {
+      try {
+        await api.importProductsCsv(csvText);
+        const res: any = await api.listProducts();
+        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        setProducts(rows.map(mapBackendProduct));
+        setCsvText('');
+        setImportMessage(null);
+        setImportOpen(false);
+        return;
+      } catch {
+        // fallback to client parsing below
+      }
+    }
 
     const startIdx = lines[0].toLowerCase().includes('sku') ? 1 : 0;
     const imported: Product[] = [];

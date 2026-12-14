@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { PaymentMethod, PriceLevel, SaleRecord } from '../types';
 
 type PosCategory = 'all' | 'fondant' | 'chocolate' | 'packaging' | 'decor' | 'tools';
@@ -86,6 +87,8 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const barcodeRef = useRef<HTMLInputElement | null>(null);
   const customerRef = useRef<HTMLSelectElement | null>(null);
 
+  const [products, setProducts] = useState<PosProduct[]>(POS_PRODUCTS);
+  const [customers, setCustomers] = useState<Array<{ id: string; name: string; defaultTier: PriceLevel }>>(POS_CUSTOMERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
   const [activeCat, setActiveCat] = useState<PosCategory>('all');
@@ -192,9 +195,71 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     [locale]
   );
 
+  useEffect(() => {
+    barcodeRef.current?.focus();
+    if (!getAuthToken()) return;
+
+    Promise.all([
+      api.listProducts().catch(() => ({ data: [] })),
+      api.listInventoryBalances().catch(() => []),
+      api.listCustomers().catch(() => []),
+    ]).then(([prodRes, balRes, custRes]) => {
+      const balMap = new Map<string, number>();
+      if (Array.isArray(balRes)) {
+        balRes.forEach((b: any) => {
+          const pid = String(b.product_id || b.product?.id || '');
+          if (pid) balMap.set(pid, (balMap.get(pid) ?? 0) + Number(b.quantity_base ?? 0));
+        });
+      }
+      const rawProds = Array.isArray((prodRes as any)?.data) ? (prodRes as any).data : Array.isArray(prodRes) ? prodRes : [];
+      const mapped: PosProduct[] = rawProds
+        .filter((p: any) => p.is_active !== false && !p.is_archived)
+        .map((p: any) => {
+          const unitLabel = p.base_unit?.code || p.baseUnit?.code || 'pcs';
+          const catRaw = String(p.category?.code || '').toLowerCase();
+          const category: Exclude<PosCategory, 'all'> =
+            catRaw.includes('fond') ? 'fondant'
+            : catRaw.includes('choc') ? 'chocolate'
+            : catRaw.includes('dec') ? 'decor'
+            : catRaw.includes('tool') || catRaw.includes('outil') ? 'tools'
+            : 'packaging';
+          return {
+            id: String(p.id),
+            nameFr: String(p.name_fr || p.name || ''),
+            nameAr: String(p.name_ar || p.name_fr || ''),
+            sku: String(p.sku || ''),
+            barcode: String(p.barcode || ''),
+            category,
+            stock: balMap.get(String(p.id)) ?? 0,
+            stockUnit: unitLabel,
+            units: [
+              {
+                id: String(p.base_unit_id || 'base'),
+                label: unitLabel,
+                retail: Number(p.retail_price_dzd ?? 0),
+                wholesale: Number(p.wholesale_price_dzd ?? p.retail_price_dzd ?? 0),
+              },
+            ],
+          };
+        });
+      setProducts(mapped);
+
+      if (Array.isArray(custRes) && custRes.length > 0) {
+        setCustomers([
+          { id: 'walkin', name: 'Client comptoir', defaultTier: 'retail' },
+          ...custRes.map((c: any) => ({
+            id: String(c.id),
+            name: String(c.name || ''),
+            defaultTier: (c.default_price_level === 'wholesale' ? 'wholesale' : 'retail') as PriceLevel,
+          })),
+        ]);
+      }
+    });
+  }, []);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return POS_PRODUCTS.filter((p) => {
+    return products.filter((p) => {
       const matchCat = activeCat === 'all' || p.category === activeCat;
       const matchQ =
         !q ||
@@ -204,10 +269,10 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         p.barcode.includes(q);
       return matchCat && matchQ;
     });
-  }, [activeCat, searchQuery]);
+  }, [products, activeCat, searchQuery]);
 
   const addToCart = (productId: string) => {
-    const prod = POS_PRODUCTS.find((p) => p.id === productId);
+    const prod = products.find((p) => p.id === productId);
     if (!prod) return;
     if (prod.stock <= 0) {
       setToast({
@@ -232,13 +297,13 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const subtotalDzd = useMemo(
     () =>
       cart.reduce((sum, item) => {
-        const prod = POS_PRODUCTS.find((p) => p.id === item.productId);
+        const prod = products.find((p) => p.id === item.productId);
         if (!prod) return sum;
         const unit = prod.units.find((u) => u.id === item.unitId) ?? prod.units[0];
         const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
         return sum + Math.max(0, unitPrice * item.qty - item.discount);
       }, 0),
-    [cart, priceTier]
+    [cart, priceTier, products]
   );
 
   const totalDzd = Math.max(0, subtotalDzd - orderDiscount);
@@ -251,9 +316,68 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     setDialogOpen(true);
   };
 
-  const handleConfirmSale = () => {
-    const customer = POS_CUSTOMERS.find((c) => c.id === customerId) ?? POS_CUSTOMERS[0];
+  const handleConfirmSale = async () => {
+    const customer = customers.find((c) => c.id === customerId) ?? customers[0];
     const methodMapped: PaymentMethod = 'cash';
+
+    if (getAuthToken()) {
+      try {
+        const created: any = await api.createSale({
+          customer_id: customer.id !== 'walkin' ? customer.id : null,
+          customer_name: customer.name,
+          price_level: priceTier,
+          discount_dzd: orderDiscount,
+          items: cart.map((line) => ({
+            product_id: line.productId,
+            unit_id: line.unitId !== 'base' ? line.unitId : undefined,
+            price_level: priceTier,
+            quantity: line.qty,
+            discount_dzd: line.discount,
+          })),
+          payments: amountPaid > 0 ? [{ method: methodMapped, amount_dzd: Math.min(amountPaid, totalDzd) }] : [],
+        });
+
+        const saleRecord: SaleRecord = {
+          id: String(created?.id || `sale-${Date.now()}`),
+          invoiceNumber: String(created?.invoice_number || 'FAC-NEW'),
+          customerName: String(created?.customer_name || customer.name),
+          priceLevel: priceTier,
+          status: 'completed',
+          paymentStatus: (created?.payment_status || (diffDzd >= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid')) as any,
+          subtotalDzd: Number(created?.subtotal_dzd ?? subtotalDzd),
+          discountDzd: Number(created?.discount_dzd ?? orderDiscount),
+          totalDzd: Number(created?.total_dzd ?? totalDzd),
+          paidDzd: Number(created?.paid_dzd ?? Math.min(amountPaid, totalDzd)),
+          balanceDueDzd: Number(created?.balance_due_dzd ?? Math.max(0, totalDzd - amountPaid)),
+          payments: [{ method: methodMapped, amountDzd: Math.min(amountPaid, totalDzd) }],
+          items: cart.map((line, i) => {
+            const prod = products.find((p) => p.id === line.productId)!;
+            const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
+            const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
+            return {
+              id: `si-${Date.now()}-${i}`,
+              productId: prod.id,
+              sku: prod.sku,
+              nameFr: prod.nameFr,
+              nameAr: prod.nameAr,
+              unitLabel: unit.label,
+              quantity: line.qty,
+              unitPriceDzd: unitPrice,
+              discountDzd: line.discount,
+              lineTotalDzd: Math.max(0, unitPrice * line.qty - line.discount),
+            };
+          }),
+          createdAt: String(created?.created_at || new Date().toISOString()).slice(0, 16).replace('T', ' '),
+        };
+        onSaleCompleted?.(saleRecord);
+        setDialogSuccess(true);
+        return;
+      } catch (err: any) {
+        setDialogFailed(true);
+        setToast({ msg: err?.message || 'Erreur lors de la validation de la vente.', type: 'error' });
+        return;
+      }
+    }
 
     const saleRecord: SaleRecord = {
       id: `sale-${Date.now()}`,
@@ -269,7 +393,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       balanceDueDzd: Math.max(0, totalDzd - amountPaid),
       payments: [{ method: methodMapped, amountDzd: Math.min(amountPaid, totalDzd) }],
       items: cart.map((line, i) => {
-        const prod = POS_PRODUCTS.find((p) => p.id === line.productId)!;
+        const prod = products.find((p) => p.id === line.productId)!;
         const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
         const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
         return {
@@ -392,7 +516,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   const code = barcodeInput.trim();
-                  const found = POS_PRODUCTS.find(
+                  const found = products.find(
                     (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
                   );
                   if (found) {
