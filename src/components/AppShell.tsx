@@ -198,8 +198,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Persistent Left Sidebar */}
       <aside
         aria-label="Primary navigation"
-        className={`fixed inset-y-0 start-0 z-40 w-64 bg-surface-container-lowest border-e border-outline-variant flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full'
+        className={`fixed inset-y-0 start-0 z-40 w-64 bg-surface-container-lowest border-e border-outline-variant flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:rtl:translate-x-0 shrink-0 ${
+          sidebarOpen ? 'translate-x-0' : 'max-lg:-translate-x-full max-lg:rtl:translate-x-full'
         }`}
       >
         {/* Brand Header */}
