@@ -57,7 +57,8 @@ export type ProductCategory =
   | 'Fondant & Paste'
   | 'Chocolate'
   | 'Cake Decoration'
-  | 'Tools & Moulds';
+  | 'Tools & Moulds'
+  | (string & {});
 
 export type ProductStatus = 'Active' | 'Inactive';
 

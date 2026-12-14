@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Package, Save, Upload } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { api, getAuthToken } from '../services/api';
 import { Product, ProductCategory } from '../types';
 
 const CATEGORIES: ProductCategory[] = [
@@ -35,6 +36,30 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
   const [sku, setSku] = useState(initialProduct?.sku ?? '');
   const [barcode, setBarcode] = useState(initialProduct?.barcode ?? '');
   const [category, setCategory] = useState<ProductCategory>(initialProduct?.category ?? 'Packaging');
+  const [dynamicCategories, setDynamicCategories] = useState<Array<{ id: string; nameFr: string; nameAr: string }>>([]);
+
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    api
+      .listCategories()
+      .then((rows: any[]) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const mapped = rows
+          .filter((c: any) => c.is_active !== false)
+          .map((c: any) => ({
+            id: String(c.id),
+            nameFr: String(c.name_fr || c.name || ''),
+            nameAr: String(c.name_ar || c.name_fr || ''),
+          }));
+        if (mapped.length > 0) {
+          setDynamicCategories(mapped);
+          if (!initialProduct) {
+            setCategory(mapped[0].nameFr);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [initialProduct]);
   const [brand, setBrand] = useState(initialProduct?.brand ?? '');
 
   const [costDzd, setCostDzd] = useState<number>(initialProduct?.costDzd ?? 65);
@@ -352,11 +377,17 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                   onChange={(e) => setCategory(e.target.value as ProductCategory)}
                   className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  {dynamicCategories.length > 0
+                    ? dynamicCategories.map((c) => (
+                        <option key={c.id} value={c.nameFr}>
+                          {locale === 'ar' ? c.nameAr : c.nameFr}
+                        </option>
+                      ))
+                    : CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
                 </select>
               </div>
               <div className="flex flex-col gap-1.5">

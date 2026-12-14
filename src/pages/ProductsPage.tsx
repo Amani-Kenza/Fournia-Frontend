@@ -71,6 +71,13 @@ const getCategoryMeta = (category: ProductCategory) => {
         bg: 'bg-surface-container-high text-on-surface',
         Icon: Wrench,
       };
+    default:
+      return {
+        fr: String(category || 'Catégorie'),
+        ar: String(category || 'الفئة'),
+        bg: 'bg-primary-container text-on-primary-container',
+        Icon: Package,
+      };
   }
 };
 
@@ -89,22 +96,17 @@ export const ProductsPage: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [dynamicCategories, setDynamicCategories] = useState<Array<{ id: string; nameFr: string; nameAr: string }>>([]);
 
   const mapBackendProduct = (p: any): Product => {
-    const catName = String(p.category?.name_fr || p.category?.code || '');
-    const cat: ProductCategory =
-      catName.toLowerCase().includes('fond') ? 'Fondant & Paste'
-      : catName.toLowerCase().includes('choc') ? 'Chocolate'
-      : catName.toLowerCase().includes('décor') || catName.toLowerCase().includes('decor') ? 'Cake Decoration'
-      : catName.toLowerCase().includes('outil') || catName.toLowerCase().includes('tool') ? 'Tools & Moulds'
-      : 'Packaging';
+    const catName = String(p.category?.name_fr || p.category?.code || 'Packaging');
     return {
       id: String(p.id),
       sku: String(p.sku || ''),
       barcode: String(p.barcode || ''),
       nameFr: String(p.name_fr || ''),
       nameAr: String(p.name_ar || p.name_fr || ''),
-      category: cat,
+      category: catName,
       brand: String(p.brand?.name || 'Fournia'),
       costDzd: Number(p.cost_dzd ?? 0),
       retailPriceDzd: Number(p.retail_price_dzd ?? 0),
@@ -120,13 +122,26 @@ export const ProductsPage: React.FC = () => {
 
   useEffect(() => {
     if (!getAuthToken()) return;
-    api
-      .listProducts()
-      .then((res: any) => {
-        const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+    Promise.all([
+      api.listProducts().catch(() => null),
+      api.listCategories().catch(() => []),
+    ]).then(([res, cats]) => {
+      if (res) {
+        const rows = Array.isArray((res as any)?.data) ? (res as any).data : Array.isArray(res) ? res : [];
         setProducts(rows.map(mapBackendProduct));
-      })
-      .catch(() => {});
+      }
+      if (Array.isArray(cats) && cats.length > 0) {
+        setDynamicCategories(
+          cats
+            .filter((c: any) => c.is_active !== false)
+            .map((c: any) => ({
+              id: String(c.id),
+              nameFr: String(c.name_fr || c.name || ''),
+              nameAr: String(c.name_ar || c.name_fr || ''),
+            }))
+        );
+      }
+    });
   }, []);
 
   const copy = useMemo(
@@ -284,7 +299,8 @@ export const ProductsPage: React.FC = () => {
           api.listUnits().catch(() => []),
         ]);
         const matchedCat =
-          cats.find((c: any) => String(c.name_fr || '').toLowerCase().includes(saved.category.toLowerCase().split(' ')[0])) ||
+          cats.find((c: any) => String(c.name_fr || '').toLowerCase() === String(saved.category || '').toLowerCase()) ||
+          cats.find((c: any) => String(c.name_fr || '').toLowerCase().includes(String(saved.category || '').toLowerCase().split(' ')[0])) ||
           cats[0];
         const matchedUnit =
           units.find((u: any) => String(u.code || '').toLowerCase() === String(saved.unit || 'pcs').toLowerCase()) ||
@@ -525,14 +541,20 @@ export const ProductsPage: React.FC = () => {
               className="rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm text-on-surface focus:border-primary focus:ring-primary"
             >
               <option value="all">{copy.allCategories}</option>
-              {CATEGORIES.map((cat) => {
-                const meta = getCategoryMeta(cat);
-                return (
-                  <option key={cat} value={cat}>
-                    {locale === 'ar' ? meta.ar : meta.fr}
-                  </option>
-                );
-              })}
+              {dynamicCategories.length > 0
+                ? dynamicCategories.map((cat) => (
+                    <option key={cat.id} value={cat.nameFr}>
+                      {locale === 'ar' ? cat.nameAr : cat.nameFr}
+                    </option>
+                  ))
+                : CATEGORIES.map((cat) => {
+                    const meta = getCategoryMeta(cat);
+                    return (
+                      <option key={cat} value={cat}>
+                        {locale === 'ar' ? meta.ar : meta.fr}
+                      </option>
+                    );
+                  })}
             </select>
 
             <select
