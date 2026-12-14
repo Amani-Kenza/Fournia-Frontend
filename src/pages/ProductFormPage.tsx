@@ -18,6 +18,16 @@ interface ProductFormPageProps {
   onSave: (product: Product) => void;
 }
 
+const generateSku = (catName: string): string => {
+  const prefix =
+    catName
+      .replace(/[^A-Za-z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 3) || 'PRD';
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `FRN-${prefix}-${num}`;
+};
+
 export const ProductFormPage: React.FC<ProductFormPageProps> = ({
   initialProduct,
   onCancel,
@@ -33,7 +43,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
     initialProduct?.description ??
       'Carton alimentaire kraft blanc 350g avec fenêtre PET transparente, adapté aux entremets et gâteaux.'
   );
-  const [sku, setSku] = useState(initialProduct?.sku ?? '');
+  const [sku, setSku] = useState(() => initialProduct?.sku ?? generateSku(initialProduct?.category ?? 'PRD'));
   const [barcode, setBarcode] = useState(initialProduct?.barcode ?? '');
   const [category, setCategory] = useState<ProductCategory>(initialProduct?.category ?? 'Packaging');
   const [dynamicCategories, setDynamicCategories] = useState<Array<{ id: string; nameFr: string; nameAr: string }>>([]);
@@ -344,15 +354,24 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                 <label htmlFor="prod-sku" className="text-xs font-medium text-on-surface">
                   {copy.sku}
                 </label>
-                <input
-                  id="prod-sku"
-                  type="text"
-                  required
-                  value={sku}
-                  onChange={(e) => setSku(e.target.value)}
-                  placeholder="FRN-PKG-301"
-                  className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    id="prod-sku"
+                    type="text"
+                    required
+                    value={sku}
+                    onChange={(e) => setSku(e.target.value)}
+                    placeholder="FRN-PKG-301"
+                    className="h-10 flex-1 min-w-0 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSku(generateSku(String(category)))}
+                    className="h-10 px-2.5 rounded-lg border border-outline-variant bg-surface-container-low text-xs font-semibold text-primary hover:bg-surface-container-high shrink-0 cursor-pointer"
+                  >
+                    Auto
+                  </button>
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="prod-barcode" className="text-xs font-medium text-on-surface">
