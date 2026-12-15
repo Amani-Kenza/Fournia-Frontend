@@ -68,9 +68,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onForgotPasswor
     >
       <div className="bg-surface-container-lowest border border-outline-variant rounded-lg p-6 sm:p-8 flex flex-col gap-6">
         <header className="flex flex-col gap-2">
-          <div className="flex items-center gap-2.5">
-            <FourniaMark size="md" />
-            <span className="font-headline text-[16px] font-semibold text-primary">Fournia</span>
+          <div className="flex items-center justify-center">
+            <FourniaMark size="lg" />
           </div>
           <h1 className="font-headline text-[28px] leading-[34px] font-bold text-on-surface mt-2">
             {isAr ? 'تسجيل الدخول إلى المتجر' : 'Bon retour'}

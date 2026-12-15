@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 const HERO_IMAGE_URL = './hero-pastry-supplies.jpg';
 
 export const FourniaMark: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
-  const imgCls = size === 'sm' ? 'h-8' : size === 'lg' ? 'h-11' : 'h-9';
+  const imgCls = size === 'sm' ? 'h-9' : size === 'lg' ? 'h-14' : 'h-11';
 
   return (
     <img
