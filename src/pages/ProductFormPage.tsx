@@ -549,36 +549,6 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                   className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="unit-retail" className="text-xs font-medium text-on-surface">
-                  {copy.retailUnit}
-                </label>
-                <select
-                  id="unit-retail"
-                  value={retailUnit}
-                  onChange={(e) => setRetailUnit(e.target.value)}
-                  className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-2.5 text-xs text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="Piece">{unitLabel('Piece')}</option>
-                  <option value="Package">{unitLabel('Package')}</option>
-                  <option value="Carton">{unitLabel('Carton')}</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="unit-whl" className="text-xs font-medium text-on-surface">
-                  {copy.wholesaleUnit}
-                </label>
-                <select
-                  id="unit-whl"
-                  value={wholesaleUnit}
-                  onChange={(e) => setWholesaleUnit(e.target.value)}
-                  className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-2.5 text-xs text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="Carton">{unitLabel('Carton')}</option>
-                  <option value="Package">{unitLabel('Package')}</option>
-                  <option value="Piece">{unitLabel('Piece')}</option>
-                </select>
-              </div>
             </div>
           </section>
         </div>
