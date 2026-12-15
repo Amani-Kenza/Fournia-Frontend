@@ -69,7 +69,7 @@ describe('Finance & Admin Unit Tests', () => {
     expect(screen.getByText('Session clôturée')).toBeInTheDocument();
   });
 
-  it('switches periods and report types in ReportsPage, and toggles user/audit/backup tabs', () => {
+  it('switches periods and ranking toggles in ReportsPage, and toggles user/audit/backup tabs', () => {
     const { unmount } = render(
       <I18nProvider>
         <ReportsPage />
@@ -77,8 +77,10 @@ describe('Finance & Admin Unit Tests', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Aujourd’hui' }));
-    fireEvent.click(screen.getByRole('button', { name: /Valorisation stock/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Par CA' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Par quantité' }));
     expect(screen.getByRole('heading', { name: 'Rapports & Analyses' })).toBeInTheDocument();
+    expect(screen.getByText('Produits les plus vendus')).toBeInTheDocument();
     unmount();
 
     render(

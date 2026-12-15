@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
+  AlertTriangle,
   ChevronRight,
   Download,
   Loader2,
@@ -12,18 +12,6 @@ import {
 } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
-
-type ReportKey =
-  | 'sales'
-  | 'product_performance'
-  | 'gross_profit'
-  | 'inventory_valuation'
-  | 'stock_alerts'
-  | 'purchases'
-  | 'customer_balances'
-  | 'supplier_balances'
-  | 'expenses'
-  | 'cash_register';
 
 interface SummaryMetrics {
   salesTotalDzd: number;
@@ -53,18 +41,26 @@ interface DailySalesPoint {
   count: number;
 }
 
-const REPORT_DEFS: Array<{ key: ReportKey; fr: string; ar: string }> = [
-  { key: 'sales', fr: 'Ventes journalières / mensuelles', ar: 'المبيعات اليومية / الشهرية' },
-  { key: 'product_performance', fr: 'Performance produits', ar: 'أداء المنتجات' },
-  { key: 'gross_profit', fr: 'Marge brute (COGS)', ar: 'الربح الإجمالي (COGS)' },
-  { key: 'inventory_valuation', fr: 'Valorisation stock (CMP)', ar: 'تقييم المخزون (WAC)' },
-  { key: 'stock_alerts', fr: 'Alertes stock & péremption', ar: 'تنبيهات المخزون والصلاحية' },
-  { key: 'purchases', fr: 'Achats & Réceptions', ar: 'المشتريات والاستلام' },
-  { key: 'customer_balances', fr: 'Soldes clients', ar: 'أرصدة العملاء' },
-  { key: 'supplier_balances', fr: 'Soldes fournisseurs', ar: 'أرصدة الموردين' },
-  { key: 'expenses', fr: 'Dépenses', ar: 'المصاريف' },
-  { key: 'cash_register', fr: 'Sessions de caisse', ar: 'جلسات الصندوق' },
-];
+interface CategoryBreakdown {
+  name: string;
+  amountDzd: number;
+}
+
+interface StockValuationItem {
+  id: string;
+  nameFr: string;
+  nameAr: string;
+  qtyBase: number;
+  valuationDzd: number;
+}
+
+interface StockAlertItem {
+  id: string;
+  nameFr: string;
+  nameAr: string;
+  qtyBase: number;
+  minStock: number;
+}
 
 const EMPTY_SUMMARY: SummaryMetrics = {
   salesTotalDzd: 0,
@@ -82,17 +78,16 @@ export const ReportsPage: React.FC = () => {
   const [period, setPeriod] = useState<'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'custom'>('this_month');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [activeReport, setActiveReport] = useState<ReportKey>('sales');
   const [topRankBy, setTopRankBy] = useState<'qty' | 'revenue'>('qty');
 
   const [summary, setSummary] = useState<SummaryMetrics>(EMPTY_SUMMARY);
   const [topProducts, setTopProducts] = useState<TopProductRow[]>([]);
   const [dailySeries, setDailySeries] = useState<DailySalesPoint[]>([]);
-  const [reportRows, setReportRows] = useState<Array<{ label: string; metric: string; amountDzd: number }>>([]);
+  const [expenseBreakdown, setExpenseBreakdown] = useState<CategoryBreakdown[]>([]);
+  const [topStockItems, setTopStockItems] = useState<StockValuationItem[]>([]);
+  const [stockAlerts, setStockAlerts] = useState<StockAlertItem[]>([]);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
-  const [isLoadingTable, setIsLoadingTable] = useState(false);
 
-  // Fetch overview KPIs, daily sales chart, and top-selling products when period changes
   useEffect(() => {
     if (!getAuthToken()) return;
     if (period === 'custom' && (!customFrom || !customTo)) return;
@@ -105,8 +100,11 @@ export const ReportsPage: React.FC = () => {
       api.getReportSummary(period, fromArg, toArg).catch(() => null),
       api.getReport('product_performance', period, fromArg, toArg).catch(() => []),
       api.getReport('sales', period, fromArg, toArg).catch(() => []),
+      api.getReport('expenses', period, fromArg, toArg).catch(() => []),
+      api.getReport('inventory_valuation', period, fromArg, toArg).catch(() => []),
+      api.getReport('stock_alerts', period, fromArg, toArg).catch(() => []),
     ])
-      .then(([sumRes, prodPerfRes, salesRes]) => {
+      .then(([sumRes, prodPerfRes, salesRes, expRes, valRes, alertRes]) => {
         if (sumRes && typeof sumRes === 'object') {
           const s = sumRes as any;
           setSummary({
@@ -163,92 +161,60 @@ export const ReportsPage: React.FC = () => {
         } else {
           setDailySeries([]);
         }
+
+        if (Array.isArray(expRes)) {
+          const byCat = new Map<string, number>();
+          expRes.forEach((e: any) => {
+            const catName = String(
+              (locale === 'ar' ? e.category?.name_ar || e.category?.name_fr : e.category?.name_fr) ||
+                e.title ||
+                (locale === 'ar' ? 'أخرى' : 'Autres')
+            );
+            byCat.set(catName, (byCat.get(catName) ?? 0) + Number(e.amount_dzd ?? 0));
+          });
+          setExpenseBreakdown(
+            Array.from(byCat.entries())
+              .map(([name, amountDzd]) => ({ name, amountDzd }))
+              .sort((a, b) => b.amountDzd - a.amountDzd)
+              .slice(0, 5)
+          );
+        } else {
+          setExpenseBreakdown([]);
+        }
+
+        if (Array.isArray(valRes)) {
+          setTopStockItems(
+            valRes
+              .map((v: any, idx: number) => ({
+                id: String(v.product?.id || `sv-${idx}`),
+                nameFr: String(v.product?.name_fr || '-'),
+                nameAr: String(v.product?.name_ar || v.product?.name_fr || '-'),
+                qtyBase: Number(v.quantity_base ?? 0),
+                valuationDzd: Number(v.valuation_dzd ?? 0),
+              }))
+              .sort((a, b) => b.valuationDzd - a.valuationDzd)
+              .slice(0, 5)
+          );
+        } else {
+          setTopStockItems([]);
+        }
+
+        if (Array.isArray(alertRes)) {
+          setStockAlerts(
+            alertRes.slice(0, 6).map((a: any, idx: number) => ({
+              id: String(a.product?.id || `sa-${idx}`),
+              nameFr: String(a.product?.name_fr || '-'),
+              nameAr: String(a.product?.name_ar || a.product?.name_fr || '-'),
+              qtyBase: Number(a.quantity_base ?? 0),
+              minStock: Number(a.product?.min_stock ?? 0),
+            }))
+          );
+        } else {
+          setStockAlerts([]);
+        }
       })
       .finally(() => setIsLoadingAnalytics(false));
-  }, [period, customFrom, customTo]);
-
-  // Fetch detailed table for the selected report type
-  useEffect(() => {
-    if (!getAuthToken()) return;
-    if (period === 'custom' && (!customFrom || !customTo)) return;
-
-    setIsLoadingTable(true);
-    const fromArg = period === 'custom' ? customFrom : undefined;
-    const toArg = period === 'custom' ? customTo : undefined;
-
-    api
-      .getReport(activeReport, period, fromArg, toArg)
-      .then((res: any) => {
-        if (activeReport === 'gross_profit' && res && typeof res === 'object' && !Array.isArray(res)) {
-          const rev = Number(res.revenue_dzd ?? 0);
-          const cogs = Number(res.cogs_dzd ?? 0);
-          setReportRows([
-            {
-              label: locale === 'ar' ? 'إجمالي المبيعات' : 'Chiffre d’affaires',
-              metric: locale === 'ar' ? 'مبيعات مكتملة' : 'Ventes complétées',
-              amountDzd: rev,
-            },
-            {
-              label: locale === 'ar' ? 'تكلفة البضاعة المباعة (COGS)' : 'Coût des marchandises (COGS)',
-              metric: locale === 'ar' ? 'متوسط التكلفة المرجح' : 'Coût pondéré',
-              amountDzd: cogs,
-            },
-            {
-              label: locale === 'ar' ? 'الربح الإجمالي' : 'Marge brute',
-              metric: rev > 0 ? `${Math.round(((rev - cogs) / rev) * 1000) / 10}%` : '0%',
-              amountDzd: Math.round((rev - cogs) * 100) / 100,
-            },
-          ]);
-          return;
-        }
-        if (!Array.isArray(res)) {
-          setReportRows([]);
-          return;
-        }
-        setReportRows(
-          res.map((r: any) => {
-            const label = String(
-              r.invoice_number ||
-                r.reference_number ||
-                (locale === 'ar' ? r.product?.name_ar || r.product?.name_fr : r.product?.name_fr) ||
-                r.name ||
-                r.company_name ||
-                r.title ||
-                r.opened_at ||
-                r.id ||
-                '-'
-            );
-            let metric = '-';
-            if (activeReport === 'product_performance') {
-              metric = `${Number(r.qty_base ?? 0)} ${locale === 'ar' ? 'وحدة مباعة' : 'vendus'}`;
-            } else if (activeReport === 'stock_alerts') {
-              metric = `${Number(r.quantity_base ?? 0)} / min ${Number(r.product?.min_stock ?? 0)}`;
-            } else if (activeReport === 'inventory_valuation') {
-              metric = `${Number(r.quantity_base ?? 0)} × ${formatDzd(Number(r.wac_dzd ?? 0), locale)}`;
-            } else {
-              metric = String(
-                r.status || r.payment_status || r.qty_base || r.quantity_base || r.category?.name_fr || '-'
-              );
-            }
-            return {
-              label,
-              metric,
-              amountDzd: Number(
-                r.total_dzd ??
-                  r.revenue_dzd ??
-                  r.valuation_dzd ??
-                  r.balance_due_dzd ??
-                  r.amount_dzd ??
-                  r.expected_cash_dzd ??
-                  0
-              ),
-            };
-          })
-        );
-      })
-      .catch(() => setReportRows([]))
-      .finally(() => setIsLoadingTable(false));
-  }, [activeReport, period, customFrom, customTo, locale]);
+  }, [period, customFrom, customTo, locale]);
 
   const copy = useMemo(
     () =>
@@ -256,7 +222,7 @@ export const ReportsPage: React.FC = () => {
         ? {
             home: 'الرئيسية',
             title: 'التقارير والتحليلات',
-            subtitle: 'لوحة تحليلات المبيعات، المنتجات الأكثر مبيعاً، والتقارير المالية الـ 10.',
+            subtitle: 'لوحة تحليلات المبيعات، المنتجات الأكثر مبيعاً، الهوامش والمخزون.',
             exportCsv: 'تصدير CSV',
             printPdf: 'طباعة / PDF',
             today: 'اليوم',
@@ -282,16 +248,24 @@ export const ReportsPage: React.FC = () => {
             byRevenue: 'حسب المبلغ',
             soldUnit: 'وحدة مباعة',
             noChartData: 'لا توجد مبيعات مسجلة في هذه الفترة.',
-            colLabel: 'البيان',
-            colMetric: 'المؤشر',
-            colAmount: 'القيمة (د.ج)',
-            loading: 'جاري التحميل...',
-            emptyTable: 'لا توجد بيانات لهذا التقرير في الفترة المحددة.',
+            profitabilityTitle: 'تحليل الربحية والتدفقات',
+            profitabilitySub: 'مقارنة المبيعات، تكلفة الشراء، المصاريف والنتيجة الصافية',
+            cogsLabel: 'تكلفة البضاعة المباعة (COGS)',
+            grossMarginLabel: 'الربح الإجمالي',
+            expensesBreakdownTitle: 'توزيع المصاريف حسب الفئة',
+            expensesBreakdownSub: 'أعلى بنود المصاريف في الفترة',
+            noExpenses: 'لا توجد مصاريف مسجلة في هذه الفترة.',
+            stockHealthTitle: 'تقييم المخزون والتنبيهات',
+            stockHealthSub: 'أعلى المنتجات قيمةً في المخزون والمنتجات تحت الحد الأدنى',
+            topStockVal: 'أعلى قيمة مخزون',
+            lowStockAlerts: 'تنبيهات انخفاض المخزون',
+            noAlerts: 'جميع المنتجات فوق الحد الأدنى للمخزون.',
+            payablesLabel: 'مستحقات الموردين',
           }
         : {
             home: 'Accueil',
             title: 'Rapports & Analyses',
-            subtitle: 'Analytique des ventes, produits les plus vendus et les 10 rapports clés avec export CSV/PDF.',
+            subtitle: 'Analytique des ventes, produits les plus vendus, rentabilité et état du stock.',
             exportCsv: 'Exporter CSV',
             printPdf: 'Imprimer / PDF',
             today: 'Aujourd’hui',
@@ -317,11 +291,19 @@ export const ReportsPage: React.FC = () => {
             byRevenue: 'Par CA',
             soldUnit: 'vendus',
             noChartData: 'Aucune vente enregistrée sur cette période.',
-            colLabel: 'Libellé',
-            colMetric: 'Indicateur',
-            colAmount: 'Montant (DZD)',
-            loading: 'Chargement...',
-            emptyTable: 'Aucune donnée disponible pour ce rapport sur cette période.',
+            profitabilityTitle: 'Analyse de rentabilité',
+            profitabilitySub: 'Répartition CA, coût d’achat (COGS), dépenses et résultat net',
+            cogsLabel: 'Coût des marchandises (COGS)',
+            grossMarginLabel: 'Marge brute',
+            expensesBreakdownTitle: 'Répartition des dépenses',
+            expensesBreakdownSub: 'Principales catégories de dépenses sur la période',
+            noExpenses: 'Aucune dépense enregistrée sur cette période.',
+            stockHealthTitle: 'Valorisation & Alertes stock',
+            stockHealthSub: 'Top 5 produits en valeur et articles sous le seuil minimum',
+            topStockVal: 'Top valorisation stock',
+            lowStockAlerts: 'Alertes stock minimum',
+            noAlerts: 'Tous les produits sont au-dessus du stock minimum.',
+            payablesLabel: 'Dettes fournisseurs',
           },
     [locale]
   );
@@ -345,27 +327,45 @@ export const ReportsPage: React.FC = () => {
     return Math.max(1, ...dailySeries.map((d) => d.revenueDzd));
   }, [dailySeries]);
 
+  const maxExpense = useMemo(() => {
+    if (expenseBreakdown.length === 0) return 1;
+    return Math.max(1, ...expenseBreakdown.map((e) => e.amountDzd));
+  }, [expenseBreakdown]);
+
+  const maxStockVal = useMemo(() => {
+    if (topStockItems.length === 0) return 1;
+    return Math.max(1, ...topStockItems.map((s) => s.valuationDzd));
+  }, [topStockItems]);
+
   const marginPct =
     summary.salesTotalDzd > 0
       ? Math.round((summary.grossProfitDzd / summary.salesTotalDzd) * 1000) / 10
       : 0;
   const estNet = Math.round((summary.grossProfitDzd - summary.expensesTotalDzd) * 100) / 100;
+  const maxFinBar = Math.max(
+    1,
+    summary.salesTotalDzd,
+    summary.cogsDzd,
+    Math.abs(summary.grossProfitDzd),
+    summary.expensesTotalDzd,
+    Math.abs(estNet)
+  );
 
   const handleExportCsv = () => {
-    const header = ['Report', 'Period', 'Label', 'Metric', 'Amount DZD'];
-    const lines = reportRows.map((r) => [
-      activeReport,
-      period,
-      `"${r.label.replace(/"/g, '""')}"`,
-      `"${r.metric.replace(/"/g, '""')}"`,
-      r.amountDzd,
+    const header = ['SKU', 'Product', 'Qty Sold', 'Revenue DZD', 'COGS DZD'];
+    const lines = topProducts.map((p) => [
+      `"${p.sku}"`,
+      `"${(locale === 'ar' ? p.nameAr : p.nameFr).replace(/"/g, '""')}"`,
+      p.qtySold,
+      p.revenueDzd,
+      p.cogsDzd,
     ]);
     const csv = [header.join(','), ...lines.map((l) => l.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `fournia-report-${activeReport}.csv`;
+    a.download = `fournia-analytics-${period}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -521,9 +521,8 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Visual Analytics Row: Daily Sales Bar Chart + Top Selling Products */}
+      {/* Row 1: Daily Sales Trend + Top Selling Products */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Daily Sales Trend Chart */}
         <section className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)] flex flex-col">
           <div className="flex items-start justify-between gap-2 mb-4">
             <div>
@@ -561,7 +560,6 @@ export const ReportsPage: React.FC = () => {
           )}
         </section>
 
-        {/* Top Selling Products Chart */}
         <section className="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)] flex flex-col">
           <div className="flex items-start justify-between gap-2 mb-4">
             <div>
@@ -633,68 +631,139 @@ export const ReportsPage: React.FC = () => {
         </section>
       </div>
 
-      {/* 10 Reports Selector + Detailed Table */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-4 space-y-1.5 bg-surface-container-lowest border border-outline-variant rounded-xl p-3">
-          {REPORT_DEFS.map((rep) => (
-            <button
-              key={rep.key}
-              type="button"
-              onClick={() => setActiveReport(rep.key)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left rtl:text-right text-xs font-semibold transition-colors ${
-                activeReport === rep.key
-                  ? 'bg-primary text-on-primary'
-                  : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4 shrink-0" />
-              <span>{locale === 'ar' ? rep.ar : rep.fr}</span>
-            </button>
-          ))}
+      {/* Row 2: Profitability Breakdown + Expenses by Category */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-6 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">
+          <h2 className="font-headline text-base font-bold text-primary">{copy.profitabilityTitle}</h2>
+          <p className="text-xs text-on-surface-variant mb-4">{copy.profitabilitySub}</p>
+
+          <div className="space-y-3.5">
+            {[
+              { label: copy.kpiRevenue, val: summary.salesTotalDzd, color: 'bg-primary' },
+              { label: copy.cogsLabel, val: summary.cogsDzd, color: 'bg-tertiary' },
+              { label: copy.grossMarginLabel, val: summary.grossProfitDzd, color: 'bg-success' },
+              { label: copy.kpiExpenses, val: summary.expensesTotalDzd, color: 'bg-warning' },
+              { label: copy.kpiNet, val: estNet, color: estNet >= 0 ? 'bg-primary' : 'bg-error' },
+            ].map((bar) => {
+              const pct = summary.salesTotalDzd > 0 || bar.val > 0 ? Math.max(4, Math.round((Math.abs(bar.val) / maxFinBar) * 100)) : 0;
+              return (
+                <div key={bar.label} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-on-surface">{bar.label}</span>
+                    <span className="font-mono font-bold text-on-surface tabular-nums">{formatDzd(bar.val, locale)}</span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-surface-container-low overflow-hidden">
+                    <div style={{ width: `${pct}%` }} className={`h-full rounded-full ${bar.color} transition-all`} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="lg:col-span-6 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)] flex flex-col">
+          <h2 className="font-headline text-base font-bold text-primary">{copy.expensesBreakdownTitle}</h2>
+          <p className="text-xs text-on-surface-variant mb-4">{copy.expensesBreakdownSub}</p>
+
+          {expenseBreakdown.length === 0 ? (
+            <div className="flex-1 min-h-[160px] flex items-center justify-center text-xs text-on-surface-variant bg-surface-container-low/40 rounded-lg">
+              {copy.noExpenses}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {expenseBreakdown.map((exp) => {
+                const pct = Math.max(6, Math.round((exp.amountDzd / maxExpense) * 100));
+                return (
+                  <div key={exp.name} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-on-surface truncate">{exp.name}</span>
+                      <span className="font-mono font-bold text-warning tabular-nums">{formatDzd(exp.amountDzd, locale)}</span>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-surface-container-low overflow-hidden">
+                      <div style={{ width: `${pct}%` }} className="h-full rounded-full bg-warning transition-all" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Row 3: Stock Valuation & Low Stock Alerts */}
+      <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="font-headline text-base font-bold text-primary">{copy.stockHealthTitle}</h2>
+            <p className="text-xs text-on-surface-variant">{copy.stockHealthSub}</p>
+          </div>
+          <span className="text-xs font-medium text-on-surface-variant tabular-nums">
+            {copy.payablesLabel}: <strong className="text-on-surface">{formatDzd(summary.supplierPayablesDzd, locale)}</strong>
+          </span>
         </div>
 
-        <div className="lg:col-span-8 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left rtl:text-right border-collapse">
-              <thead className="bg-surface-container-low border-b border-outline-variant text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                <tr>
-                  <th className="py-3 px-4">{copy.colLabel}</th>
-                  <th className="py-3 px-4">{copy.colMetric}</th>
-                  <th className="py-3 px-4 text-right rtl:text-left">{copy.colAmount}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {isLoadingTable ? (
-                  <tr>
-                    <td colSpan={3} className="py-10 px-4 text-center text-xs text-on-surface-variant">
-                      <span className="inline-flex items-center gap-2">
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        {copy.loading}
-                      </span>
-                    </td>
-                  </tr>
-                ) : reportRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="py-10 px-4 text-center text-xs text-on-surface-variant">
-                      {copy.emptyTable}
-                    </td>
-                  </tr>
-                ) : (
-                  reportRows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-surface-container-low/40">
-                      <td className="py-3.5 px-4 font-semibold text-on-surface">{row.label}</td>
-                      <td className="py-3.5 px-4 text-xs text-on-surface-variant">{row.metric}</td>
-                      <td className="py-3.5 px-4 text-right rtl:text-left font-mono font-bold text-primary tabular-nums">
-                        {formatDzd(row.amountDzd, locale)}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-3">
+              {copy.topStockVal}
+            </h3>
+            {topStockItems.length === 0 ? (
+              <p className="text-xs text-on-surface-variant bg-surface-container-low/40 rounded-lg p-4 text-center">
+                {copy.noChartData}
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {topStockItems.map((item) => {
+                  const pct = Math.max(6, Math.round((item.valuationDzd / maxStockVal) * 100));
+                  return (
+                    <div key={item.id} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-medium text-on-surface truncate">
+                          {locale === 'ar' ? item.nameAr : item.nameFr}
+                        </span>
+                        <span className="font-mono font-semibold text-primary shrink-0 tabular-nums">
+                          {formatDzd(item.valuationDzd, locale)}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-surface-container-low overflow-hidden">
+                        <div style={{ width: `${pct}%` }} className="h-full rounded-full bg-primary/75" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-3">
+              {copy.lowStockAlerts}
+            </h3>
+            {stockAlerts.length === 0 ? (
+              <p className="text-xs text-on-success-container bg-success-container/60 rounded-lg p-4 text-center font-medium">
+                {copy.noAlerts}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {stockAlerts.map((al) => (
+                  <div
+                    key={al.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-warning/25 bg-warning-container/40 px-3 py-2 text-xs"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium text-on-surface truncate">
+                      <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
+                      <span className="truncate">{locale === 'ar' ? al.nameAr : al.nameFr}</span>
+                    </span>
+                    <span className="font-mono font-bold text-on-warning-container shrink-0 tabular-nums">
+                      {al.qtyBase} / min {al.minStock}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

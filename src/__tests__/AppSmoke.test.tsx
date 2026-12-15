@@ -268,7 +268,9 @@ describe('Fournia Foundation Smoke Tests', () => {
       </QueryClientProvider>
     );
     expect(screen.getByRole('heading', { name: 'Rapports & Analyses' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Marge brute/i }));
+    expect(screen.getByRole('heading', { name: 'Évolution des ventes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Produits les plus vendus' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Par CA' }));
     unmount();
 
     render(
