@@ -385,12 +385,18 @@ export const api = {
     });
   },
 
-  async getReportSummary(period = 'this_month'): Promise<unknown> {
-    return requestJson(`/reports/summary?period=${encodeURIComponent(period)}`);
+  async getReportSummary(period = 'this_month', from?: string, to?: string): Promise<unknown> {
+    const params = new URLSearchParams({ period });
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    return requestJson(`/reports/summary?${params.toString()}`);
   },
 
-  async getReport(reportType: string, period = 'this_month'): Promise<unknown> {
-    return requestJson(`/reports/${reportType}?period=${encodeURIComponent(period)}`);
+  async getReport(reportType: string, period = 'this_month', from?: string, to?: string): Promise<unknown> {
+    const params = new URLSearchParams({ period });
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    return requestJson(`/reports/${reportType}?${params.toString()}`);
   },
 
   async listBackups(): Promise<unknown[]> {
