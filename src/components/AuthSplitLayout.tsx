@@ -4,16 +4,14 @@ import { useI18n } from '../i18n';
 const HERO_IMAGE_URL = './hero-pastry-supplies.jpg';
 
 export const FourniaMark: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
-  const boxCls = size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-9 h-9' : 'w-8 h-8';
-  const svgSize = size === 'sm' ? 16 : size === 'lg' ? 20 : 18;
+  const imgCls = size === 'sm' ? 'h-8' : size === 'lg' ? 'h-11' : 'h-9';
 
   return (
-    <div className={`${boxCls} rounded bg-primary flex items-center justify-center shrink-0`}>
-      <svg width={svgSize} height={svgSize} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3C7.58 3 4 6.58 4 11V14H20V11C20 6.58 16.42 3 12 3Z" fill="#FFF7EF" />
-        <rect x="3" y="16" width="18" height="3.5" rx="1.75" fill="#EFA875" />
-      </svg>
-    </div>
+    <img
+      src="./fournia-logo.png"
+      alt="Fournia"
+      className={`${imgCls} w-auto object-contain shrink-0`}
+    />
   );
 };
 
@@ -43,9 +41,8 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-t from-deep-cocoa/95 via-deep-cocoa/45 to-deep-cocoa/20" />
 
-        <div className="relative z-10 inline-flex items-center gap-2.5 bg-surface-container-lowest/95 border border-outline-variant rounded-md px-3.5 py-2 w-fit shadow-sm">
+        <div className="relative z-10 inline-flex items-center bg-white/95 border border-outline-variant rounded-md px-3.5 py-1.5 w-fit shadow-sm">
           <FourniaMark size="sm" />
-          <span className="font-headline text-[16px] font-semibold text-on-surface">Fournia</span>
         </div>
 
         <div className="relative z-10 max-w-md flex flex-col gap-3">
@@ -61,9 +58,8 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
       {/* Right Form / Status Panel (independently scrollable) */}
       <section className="flex flex-col justify-between p-6 sm:p-10 lg:p-16 bg-surface lg:h-full lg:overflow-y-auto">
         <div className="flex items-center justify-between lg:justify-end gap-4">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <FourniaMark size="lg" />
-            <span className="font-headline text-[18px] font-semibold text-on-surface">Fournia</span>
+          <div className="flex items-center lg:hidden">
+            <FourniaMark size="md" />
           </div>
 
           <div className="flex items-center gap-3">

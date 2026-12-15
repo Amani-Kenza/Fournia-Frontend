@@ -216,10 +216,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           >
             <FourniaMark size="md" />
             <div className="flex flex-col">
-              <span className="font-headline text-[16px] font-semibold text-on-surface leading-none">
-                Fournia
-              </span>
-              <span className="text-[12px] text-on-surface-variant mt-0.5">
+              <span className="text-[11px] font-medium text-on-surface-variant">
                 {isAr ? 'متجر الجزائر الرئيسي' : 'Boutique Principale Alger'}
               </span>
             </div>
