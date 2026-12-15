@@ -318,6 +318,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     setIsSubmitting(true);
     const customer = customers.find((c) => c.id === customerId) ?? customers[0];
     const methodMapped: PaymentMethod = 'cash';
+    const effectivePaidDzd = amountPaid > 0 ? Math.min(amountPaid, totalDzd) : totalDzd;
 
     const finalizeLocalSale = (saleRecord: SaleRecord) => {
       const soldByProduct = new Map<string, number>();
@@ -351,7 +352,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             quantity: line.qty,
             discount_dzd: line.discount,
           })),
-          payments: amountPaid > 0 ? [{ method: methodMapped, amount_dzd: Math.min(amountPaid, totalDzd) }] : [],
+          payments: effectivePaidDzd > 0 ? [{ method: methodMapped, amount_dzd: effectivePaidDzd }] : [],
         });
 
         const saleRecord: SaleRecord = {
@@ -360,13 +361,13 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           customerName: String(created?.customer_name || customer.name),
           priceLevel: priceTier,
           status: 'completed',
-          paymentStatus: (created?.payment_status || (diffDzd >= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid')) as any,
+          paymentStatus: (created?.payment_status || (effectivePaidDzd >= totalDzd ? 'paid' : effectivePaidDzd > 0 ? 'partial' : 'unpaid')) as any,
           subtotalDzd: Number(created?.subtotal_dzd ?? subtotalDzd),
           discountDzd: Number(created?.discount_dzd ?? orderDiscount),
           totalDzd: Number(created?.total_dzd ?? totalDzd),
-          paidDzd: Number(created?.paid_dzd ?? Math.min(amountPaid, totalDzd)),
-          balanceDueDzd: Number(created?.balance_due_dzd ?? Math.max(0, totalDzd - amountPaid)),
-          payments: [{ method: methodMapped, amountDzd: Math.min(amountPaid, totalDzd) }],
+          paidDzd: Number(created?.paid_dzd ?? effectivePaidDzd),
+          balanceDueDzd: Number(created?.balance_due_dzd ?? Math.max(0, totalDzd - effectivePaidDzd)),
+          payments: [{ method: methodMapped, amountDzd: effectivePaidDzd }],
           items: cart.map((line, i) => {
             const prod = products.find((p) => p.id === line.productId)!;
             const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
@@ -402,13 +403,13 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       customerName: customer.name,
       priceLevel: priceTier,
       status: 'completed',
-      paymentStatus: diffDzd >= 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid',
+      paymentStatus: effectivePaidDzd >= totalDzd ? 'paid' : effectivePaidDzd > 0 ? 'partial' : 'unpaid',
       subtotalDzd,
       discountDzd: orderDiscount,
       totalDzd,
-      paidDzd: Math.min(amountPaid, totalDzd),
-      balanceDueDzd: Math.max(0, totalDzd - amountPaid),
-      payments: [{ method: methodMapped, amountDzd: Math.min(amountPaid, totalDzd) }],
+      paidDzd: effectivePaidDzd,
+      balanceDueDzd: Math.max(0, totalDzd - effectivePaidDzd),
+      payments: [{ method: methodMapped, amountDzd: effectivePaidDzd }],
       items: cart.map((line, i) => {
         const prod = products.find((p) => p.id === line.productId)!;
         const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
