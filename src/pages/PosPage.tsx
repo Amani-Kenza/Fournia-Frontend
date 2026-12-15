@@ -705,7 +705,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         ) : (
           <div className="flex-1 divide-y divide-outline-variant overflow-y-auto px-3.5">
             {cart.map((item, idx) => {
-              const p = POS_PRODUCTS.find((x) => x.id === item.productId);
+              const p = products.find((x) => x.id === item.productId);
               if (!p) return null;
               const unit = p.units.find((u) => u.id === item.unitId) ?? p.units[0];
               const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
