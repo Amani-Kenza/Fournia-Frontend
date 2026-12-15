@@ -17,7 +17,7 @@ import { StockMovementsPage } from './pages/StockMovementsPage';
 import { PurchasesPage } from './pages/PurchasesPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { CustomersPage } from './pages/CustomersPage';
-import { PaymentsPage } from './pages/PaymentsPage';
+// import { PaymentsPage } from './pages/PaymentsPage'; // Hidden for now
 import { ExpensesPage } from './pages/ExpensesPage';
 import { CashRegisterPage } from './pages/CashRegisterPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -119,7 +119,7 @@ export const AppContent: React.FC = () => {
       {activeSection === 'purchases' && <PurchasesPage />}
       {activeSection === 'suppliers' && <SuppliersPage />}
       {activeSection === 'customers' && <CustomersPage />}
-      {activeSection === 'payments' && <PaymentsPage />}
+      {/* {activeSection === 'payments' && <PaymentsPage />} */}
       {activeSection === 'expenses' && <ExpensesPage />}
       {activeSection === 'cash-register' && <CashRegisterPage />}
       {activeSection === 'reports' && <ReportsPage />}

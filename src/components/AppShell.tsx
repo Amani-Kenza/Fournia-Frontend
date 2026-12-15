@@ -4,7 +4,7 @@ import {
   BarChart3,
   Bell,
   ChevronDown,
-  CreditCard,
+  // CreditCard, // Hidden while Paiements & Encaissements is commented out
   FolderTree,
   Globe,
   LayoutDashboard,
@@ -131,7 +131,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       titleFr: 'Finances',
       titleAr: 'المالية',
       items: [
-        { id: 'payments', labelFr: 'Paiements', labelAr: 'المدفوعات', icon: <CreditCard className="w-[18px] h-[18px]" /> },
+        // Hidden for now: Paiements & Encaissements
+        // { id: 'payments', labelFr: 'Paiements', labelAr: 'المدفوعات', icon: <CreditCard className="w-[18px] h-[18px]" /> },
         { id: 'expenses', labelFr: 'Dépenses', labelAr: 'المصاريف', icon: <Wallet className="w-[18px] h-[18px]" /> },
         { id: 'cash-register', labelFr: 'Caisse', labelAr: 'الصندوق', icon: <ShoppingCart className="w-[18px] h-[18px]" /> },
       ],
