@@ -44,6 +44,7 @@ interface PosProduct {
   category: Exclude<PosCategory, 'all'>;
   stock: number;
   stockUnit: string;
+  imageUrl?: string;
   units: PosUnit[];
 }
 
@@ -232,6 +233,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             category,
             stock: balMap.get(String(p.id)) ?? 0,
             stockUnit: unitLabel,
+            imageUrl: p.image_url || undefined,
             units: [
               {
                 id: String(p.base_unit_id || 'base'),
@@ -586,9 +588,17 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
                   className="bg-surface-container-lowest border border-outline-variant rounded-xl p-3 flex flex-col gap-2.5"
                 >
                   <div className="flex items-start gap-3">
-                    <div className={`w-12 h-12 rounded-lg flex items-center justify-center border border-outline-variant shrink-0 ${cls}`}>
-                      <Icon className="w-5 h-5" />
-                    </div>
+                    {p.imageUrl ? (
+                      <img
+                        src={p.imageUrl}
+                        alt={name}
+                        className="w-12 h-12 rounded-lg object-cover border border-outline-variant shrink-0"
+                      />
+                    ) : (
+                      <div className={`w-12 h-12 rounded-lg flex items-center justify-center border border-outline-variant shrink-0 ${cls}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-semibold text-on-surface leading-snug truncate">{name}</h3>
                       <p className="font-mono text-xs text-on-surface-variant mt-0.5">{p.sku}</p>

@@ -127,6 +127,7 @@ export const ProductsPage: React.FC = () => {
       batchNumber: latestBatch?.batch_number || undefined,
       mfgDate: latestBatch?.mfg_date ? String(latestBatch.mfg_date).slice(0, 10) : undefined,
       expDate: latestBatch?.expiry_date ? String(latestBatch.expiry_date).slice(0, 10) : undefined,
+      imageUrl: p.image_url || undefined,
       status: p.is_active === false ? 'Inactive' : 'Active',
       description: p.description || undefined,
     };
@@ -333,6 +334,7 @@ export const ProductsPage: React.FC = () => {
         min_stock: saved.minStock,
         max_stock: saved.maxStock,
         location: saved.location || null,
+        image_url: saved.imageUrl || null,
         initial_stock: saved.stock,
         batch_number: saved.batchNumber || null,
         mfg_date: saved.mfgDate || null,
@@ -640,9 +642,17 @@ export const ProductsPage: React.FC = () => {
                     <tr key={product.id} className="hover:bg-surface-container-low/40 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3 min-w-[210px]">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${catMeta.bg}`}>
-                            <Icon className="w-5 h-5" />
-                          </div>
+                          {product.imageUrl ? (
+                            <img
+                              src={product.imageUrl}
+                              alt={displayName}
+                              className="w-10 h-10 rounded-lg object-cover border border-outline-variant shrink-0"
+                            />
+                          ) : (
+                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${catMeta.bg}`}>
+                              <Icon className="w-5 h-5" />
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <p className="font-semibold text-on-surface truncate">{displayName}</p>
                             <p className="text-xs text-on-surface-variant truncate">{product.brand}</p>
