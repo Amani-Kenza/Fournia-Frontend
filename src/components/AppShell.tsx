@@ -212,14 +212,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             type="button"
             onClick={() => onSelectSection('dashboard')}
-            className="flex items-center gap-2.5 text-start cursor-pointer"
+            className="flex items-center text-start cursor-pointer"
           >
             <FourniaMark size="md" />
-            <div className="flex flex-col">
-              <span className="text-[11px] font-medium text-on-surface-variant">
-                {isAr ? 'متجر الجزائر الرئيسي' : 'Boutique Principale Alger'}
-              </span>
-            </div>
           </button>
 
           <button
