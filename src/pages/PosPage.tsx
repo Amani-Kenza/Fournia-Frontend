@@ -608,9 +608,6 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
                       <p className="text-sm font-bold text-primary tabular-nums">
                         {formatDzd(priceTier === 'retail' ? unit.retail : unit.wholesale, locale)}
                       </p>
-                      <p className="text-xs text-on-surface-variant tabular-nums">
-                        Whl: {formatDzd(unit.wholesale, locale)}
-                      </p>
                     </div>
                     <button
                       type="button"

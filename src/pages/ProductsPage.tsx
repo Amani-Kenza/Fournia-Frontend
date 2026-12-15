@@ -601,7 +601,6 @@ export const ProductsPage: React.FC = () => {
                 <th className="py-3 px-4">{copy.colCategory}</th>
                 <th className="py-3 px-4">{copy.colCost}</th>
                 <th className="py-3 px-4">{copy.colRetail}</th>
-                <th className="py-3 px-4">{copy.colWholesale}</th>
                 <th className="py-3 px-4">{copy.colStock}</th>
                 <th className="py-3 px-4">{copy.colStatus}</th>
                 <th className="py-3 px-4 text-right rtl:text-left">{copy.colActions}</th>
@@ -610,7 +609,7 @@ export const ProductsPage: React.FC = () => {
             <tbody className="divide-y divide-outline-variant">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 px-4 text-center text-sm text-on-surface-variant">
+                  <td colSpan={8} className="py-10 px-4 text-center text-sm text-on-surface-variant">
                     {copy.noResults}
                   </td>
                 </tr>
@@ -644,9 +643,6 @@ export const ProductsPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap tabular-nums font-semibold text-on-surface">
                         {formatDzd(product.retailPriceDzd, locale)}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap tabular-nums text-on-surface">
-                        {formatDzd(product.wholesalePriceDzd, locale)}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">{renderStockBadge(product)}</td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -783,10 +779,6 @@ export const ProductsPage: React.FC = () => {
               <div>
                 <p className="text-xs text-on-surface-variant">{copy.retail}</p>
                 <p className="font-semibold tabular-nums">{formatDzd(viewingProduct.retailPriceDzd, locale)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-on-surface-variant">{copy.wholesale}</p>
-                <p className="font-semibold tabular-nums">{formatDzd(viewingProduct.wholesalePriceDzd, locale)}</p>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-outline-variant">

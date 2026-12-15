@@ -237,8 +237,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
       unit: shortUnit,
       costDzd,
       retailPriceDzd,
-      wholesalePriceDzd,
-      minPriceDzd,
+      wholesalePriceDzd: retailPriceDzd,
       taxRate,
       baseUnit,
       purchaseUnit,
@@ -431,7 +430,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
             className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 flex flex-col gap-4 shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]"
           >
             <h2 className="font-headline text-lg font-semibold text-on-surface">{copy.pricing}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="price-cost" className="text-xs font-medium text-on-surface">
                   {copy.purchasePrice}
@@ -455,32 +454,6 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                   min={0}
                   value={retailPriceDzd}
                   onChange={(e) => setRetailPriceDzd(Number(e.target.value))}
-                  className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="price-whl" className="text-xs font-medium text-on-surface">
-                  {copy.wholesalePrice}
-                </label>
-                <input
-                  id="price-whl"
-                  type="number"
-                  min={0}
-                  value={wholesalePriceDzd}
-                  onChange={(e) => setWholesalePriceDzd(Number(e.target.value))}
-                  className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="price-min" className="text-xs font-medium text-on-surface">
-                  {copy.minPrice}
-                </label>
-                <input
-                  id="price-min"
-                  type="number"
-                  min={0}
-                  value={minPriceDzd}
-                  onChange={(e) => setMinPriceDzd(Number(e.target.value))}
                   className="h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-3 font-mono text-[13px] text-on-surface tabular-nums focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </div>
@@ -514,7 +487,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="unit-base" className="text-xs font-medium text-on-surface">
                   {copy.baseUnit}
