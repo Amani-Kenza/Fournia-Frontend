@@ -100,6 +100,13 @@ export const ProductsPage: React.FC = () => {
 
   const mapBackendProduct = (p: any): Product => {
     const catName = String(p.category?.name_fr || p.category?.code || 'Packaging');
+    const balances = Array.isArray(p.stock_balances) ? p.stock_balances : Array.isArray(p.stockBalances) ? p.stockBalances : [];
+    const totalStock =
+      balances.length > 0
+        ? balances.reduce((sum: number, b: any) => sum + Number(b.quantity_base ?? 0), 0)
+        : Number(p.stock_balance ?? p.stock ?? 0);
+    const batches = Array.isArray(p.stock_batches) ? p.stock_batches : Array.isArray(p.stockBatches) ? p.stockBatches : [];
+    const latestBatch = batches[0];
     return {
       id: String(p.id),
       sku: String(p.sku || ''),
@@ -112,9 +119,14 @@ export const ProductsPage: React.FC = () => {
       retailPriceDzd: Number(p.retail_price_dzd ?? 0),
       wholesalePriceDzd: Number(p.wholesale_price_dzd ?? 0),
       minPriceDzd: Number(p.min_price_dzd ?? 0),
-      stock: Number(p.stock_balance ?? p.stock ?? 0),
+      stock: totalStock,
       unit: String(p.base_unit?.code || p.baseUnit?.code || 'pcs'),
       minStock: Number(p.min_stock ?? 0),
+      maxStock: p.max_stock != null ? Number(p.max_stock) : undefined,
+      location: p.location || undefined,
+      batchNumber: latestBatch?.batch_number || undefined,
+      mfgDate: latestBatch?.mfg_date ? String(latestBatch.mfg_date).slice(0, 10) : undefined,
+      expDate: latestBatch?.expiry_date ? String(latestBatch.expiry_date).slice(0, 10) : undefined,
       status: p.is_active === false ? 'Inactive' : 'Active',
       description: p.description || undefined,
     };
@@ -319,7 +331,13 @@ export const ProductsPage: React.FC = () => {
         retail_price_dzd: saved.retailPriceDzd,
         wholesale_price_dzd: saved.retailPriceDzd,
         min_stock: saved.minStock,
+        max_stock: saved.maxStock,
+        location: saved.location || null,
         initial_stock: saved.stock,
+        batch_number: saved.batchNumber || null,
+        mfg_date: saved.mfgDate || null,
+        exp_date: saved.expDate || null,
+        track_expiry: Boolean(saved.expDate || saved.batchNumber),
         is_active: saved.status === 'Active',
       };
       const existsInList = products.some((p) => p.id === saved.id);
