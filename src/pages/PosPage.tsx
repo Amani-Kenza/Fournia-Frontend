@@ -104,9 +104,11 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const [heldSales, setHeldSales] = useState<Array<{ id: string; items: CartLine[] }>>([]);
 
   const [toast, setToast] = useState<{ msg: string; type: 'warning' | 'success' | 'error' } | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [dialogSuccess, setDialogSuccess] = useState(false);
-  const [dialogFailed, setDialogFailed] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Confirmation & print modal disabled for now (no printer connected)
+  // const [dialogOpen, setDialogOpen] = useState(false);
+  // const [dialogSuccess, setDialogSuccess] = useState(false);
+  // const [dialogFailed, setDialogFailed] = useState(false);
 
   const copy = useMemo(
     () =>
@@ -311,16 +313,29 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const totalDzd = Math.max(0, subtotalDzd - orderDiscount);
   const diffDzd = amountPaid - totalDzd;
 
-  const openConfirmModal = () => {
-    if (cart.length === 0) return;
-    setDialogFailed(false);
-    setDialogSuccess(false);
-    setDialogOpen(true);
-  };
-
   const handleConfirmSale = async () => {
+    if (cart.length === 0 || isSubmitting) return;
+    setIsSubmitting(true);
     const customer = customers.find((c) => c.id === customerId) ?? customers[0];
     const methodMapped: PaymentMethod = 'cash';
+
+    const finalizeLocalSale = (saleRecord: SaleRecord) => {
+      const soldByProduct = new Map<string, number>();
+      cart.forEach((line) => {
+        soldByProduct.set(line.productId, (soldByProduct.get(line.productId) ?? 0) + line.qty);
+      });
+      setProducts((prev) =>
+        prev.map((p) => {
+          const sold = soldByProduct.get(p.id);
+          return sold ? { ...p, stock: Math.max(0, p.stock - sold) } : p;
+        })
+      );
+      onSaleCompleted?.(saleRecord);
+      setCart([]);
+      setOrderDiscount(0);
+      setAmountPaid(0);
+      setToast({ msg: copy.saleDone, type: 'success' });
+    };
 
     if (getAuthToken()) {
       try {
@@ -371,12 +386,12 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           }),
           createdAt: String(created?.created_at || new Date().toISOString()).slice(0, 16).replace('T', ' '),
         };
-        onSaleCompleted?.(saleRecord);
-        setDialogSuccess(true);
+        finalizeLocalSale(saleRecord);
+        setIsSubmitting(false);
         return;
       } catch (err: any) {
-        setDialogFailed(true);
         setToast({ msg: err?.message || 'Erreur lors de la validation de la vente.', type: 'error' });
+        setIsSubmitting(false);
         return;
       }
     }
@@ -414,8 +429,8 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
     };
 
-    onSaleCompleted?.(saleRecord);
-    setDialogSuccess(true);
+    finalizeLocalSale(saleRecord);
+    setIsSubmitting(false);
   };
 
   useEffect(() => {
@@ -428,9 +443,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         customerRef.current?.focus();
       } else if (e.key === 'F8') {
         e.preventDefault();
-        openConfirmModal();
-      } else if (e.key === 'Escape') {
-        setDialogOpen(false);
+        handleConfirmSale();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -827,8 +840,8 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
 
           <button
             type="button"
-            disabled={cart.length === 0}
-            onClick={openConfirmModal}
+            disabled={cart.length === 0 || isSubmitting}
+            onClick={handleConfirmSale}
             className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-on-primary px-4 py-3 text-sm font-semibold hover:opacity-95 disabled:opacity-50"
           >
             <Wallet className="w-5 h-5" />
@@ -837,7 +850,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         </div>
       </aside>
 
-      {/* Payment Confirmation Dialog */}
+      {/* Payment Confirmation & Print Dialog — commented out for now (no printer connected)
       {dialogOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/40 p-4">
           <div className="rounded-xl bg-surface-container-lowest border border-outline-variant shadow-xl w-full max-w-md overflow-hidden">
@@ -939,6 +952,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           </div>
         </div>
       )}
+      */}
     </div>
   );
 };
