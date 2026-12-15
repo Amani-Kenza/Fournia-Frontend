@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { FourniaMark } from './AuthSplitLayout';
 import { useI18n } from '../i18n';
+import { subscribeApiLoading } from '../services/api';
 import { NavSection, User } from '../types';
 
 interface AppShellProps {
@@ -71,7 +72,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   });
   const [openMenu, setOpenMenu] = useState<'quick' | 'lang' | 'notif' | 'profile' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [apiLoadingCount, setApiLoadingCount] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => subscribeApiLoading(setApiLoadingCount), []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -270,6 +274,18 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Workspace Column */}
       <div className="flex-1 flex flex-col min-w-0">
+        {apiLoadingCount > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="sticky top-0 z-50 w-full bg-primary text-on-primary px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2 shadow-sm"
+          >
+            <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-on-primary/30 border-t-on-primary animate-spin" />
+            <span>
+              {isAr ? 'جاري الاتصال بالخادم وتحديث البيانات...' : 'Connexion au serveur en cours...'}
+            </span>
+          </div>
+        )}
         {/* Sticky Top Navigation Bar */}
         <header className="sticky top-0 z-20 h-16 bg-surface-container-lowest border-b border-outline-variant px-4 lg:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-1 min-w-0">

@@ -293,41 +293,41 @@ export const ProductsPage: React.FC = () => {
   const handleSaveProduct = async (saved: Product) => {
     let finalProduct = saved;
     if (getAuthToken()) {
-      try {
-        const [cats, units]: [any[], any[]] = await Promise.all([
-          api.listCategories().catch(() => []),
-          api.listUnits().catch(() => []),
-        ]);
-        const matchedCat =
-          cats.find((c: any) => String(c.name_fr || '').toLowerCase() === String(saved.category || '').toLowerCase()) ||
-          cats.find((c: any) => String(c.name_fr || '').toLowerCase().includes(String(saved.category || '').toLowerCase().split(' ')[0])) ||
-          cats[0];
-        const matchedUnit =
-          units.find((u: any) => String(u.code || '').toLowerCase() === String(saved.unit || 'pcs').toLowerCase()) ||
-          units[0];
-        const payload = {
-          sku: saved.sku,
-          barcode: saved.barcode || null,
-          name_fr: saved.nameFr,
-          name_ar: saved.nameAr || saved.nameFr,
-          description: saved.description || null,
-          category_id: matchedCat?.id,
-          base_unit_id: matchedUnit?.id,
-          cost_dzd: saved.costDzd,
-          retail_price_dzd: saved.retailPriceDzd,
-          wholesale_price_dzd: saved.wholesalePriceDzd,
-          min_stock: saved.minStock,
-          is_active: saved.status === 'Active',
-        };
-        const existsInList = products.some((p) => p.id === saved.id);
-        const resp: any = existsInList
-          ? await api.updateProduct(saved.id, payload)
-          : await api.createProduct(payload);
-        if (resp?.id) {
-          finalProduct = mapBackendProduct(resp);
-        }
-      } catch {
-        // Keep local optimistic update if request fails
+      const [cats, units]: [any[], any[]] = await Promise.all([
+        api.listCategories(),
+        api.listUnits().catch(() => []),
+      ]);
+      const matchedCat =
+        cats.find((c: any) => String(c.name_fr || '').toLowerCase() === String(saved.category || '').toLowerCase()) ||
+        cats.find((c: any) => String(c.name_fr || '').toLowerCase().includes(String(saved.category || '').toLowerCase().split(' ')[0])) ||
+        cats[0];
+      if (!matchedCat?.id) {
+        throw new Error(locale === 'ar' ? 'يرجى إنشاء فئة أولاً.' : 'Veuillez créer une catégorie avant d’ajouter un produit.');
+      }
+      const matchedUnit =
+        units.find((u: any) => String(u.code || '').toLowerCase() === String(saved.unit || 'pcs').toLowerCase()) ||
+        units[0];
+      const payload = {
+        sku: saved.sku,
+        barcode: saved.barcode || null,
+        name_fr: saved.nameFr,
+        name_ar: saved.nameAr || saved.nameFr,
+        description: saved.description || null,
+        category_id: matchedCat.id,
+        base_unit_id: matchedUnit?.id || undefined,
+        cost_dzd: saved.costDzd,
+        retail_price_dzd: saved.retailPriceDzd,
+        wholesale_price_dzd: saved.retailPriceDzd,
+        min_stock: saved.minStock,
+        initial_stock: saved.stock,
+        is_active: saved.status === 'Active',
+      };
+      const existsInList = products.some((p) => p.id === saved.id);
+      const resp: any = existsInList
+        ? await api.updateProduct(saved.id, payload)
+        : await api.createProduct(payload);
+      if (resp?.id) {
+        finalProduct = mapBackendProduct(resp);
       }
     }
     setProducts((prev) => {

@@ -36,23 +36,54 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
-async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
-  const token = getAuthToken();
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options?.headers || {}),
-    },
-  });
+let activeRequestCount = 0;
+const loadingListeners = new Set<(count: number) => void>();
 
-  const payload = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(payload?.message || `Erreur API (${res.status})`);
+function notifyLoadingListeners(): void {
+  loadingListeners.forEach((fn) => {
+    try {
+      fn(activeRequestCount);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function subscribeApiLoading(listener: (activeCount: number) => void): () => void {
+  loadingListeners.add(listener);
+  listener(activeRequestCount);
+  return () => {
+    loadingListeners.delete(listener);
+  };
+}
+
+async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
+  activeRequestCount += 1;
+  notifyLoadingListeners();
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options?.headers || {}),
+      },
+    });
+
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) {
+      const validationMsg = payload?.validation_errors
+        ? (Object.values(payload.validation_errors).flat()[0] as string | undefined)
+        : undefined;
+      throw new Error(validationMsg || payload?.error || payload?.message || `Erreur API (${res.status})`);
+    }
+    return payload?.data !== undefined ? payload.data : payload;
+  } finally {
+    activeRequestCount = Math.max(0, activeRequestCount - 1);
+    notifyLoadingListeners();
   }
-  return payload?.data !== undefined ? payload.data : payload;
 }
 
 const DEV_OWNER_USER: User = {

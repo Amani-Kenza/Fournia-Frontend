@@ -15,7 +15,7 @@ const CATEGORIES: ProductCategory[] = [
 interface ProductFormPageProps {
   initialProduct?: Product | null;
   onCancel: () => void;
-  onSave: (product: Product) => void;
+  onSave: (product: Product) => void | Promise<void>;
 }
 
 const generateSku = (catName: string): string => {
@@ -47,6 +47,8 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
   const [barcode, setBarcode] = useState(initialProduct?.barcode ?? '');
   const [category, setCategory] = useState<ProductCategory>(initialProduct?.category ?? 'Packaging');
   const [dynamicCategories, setDynamicCategories] = useState<Array<{ id: string; nameFr: string; nameAr: string }>>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!getAuthToken()) return;
@@ -212,9 +214,9 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
     setImageUrl(URL.createObjectURL(file));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nameFr.trim() || !sku.trim()) return;
+    if (!nameFr.trim() || !sku.trim() || isSaving) return;
 
     const shortUnit =
       baseUnit === 'Kilogram (kg)'
@@ -225,35 +227,43 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
             ? 'btl'
             : initialProduct?.unit ?? 'pcs';
 
-    onSave({
-      id: initialProduct?.id ?? `prod-${Date.now()}`,
-      nameFr: nameFr.trim(),
-      nameAr: nameAr.trim() || nameFr.trim(),
-      description: description.trim(),
-      sku: sku.trim(),
-      barcode: barcode.trim(),
-      category,
-      brand: brand.trim() || 'Fournia',
-      unit: shortUnit,
-      costDzd,
-      retailPriceDzd,
-      wholesalePriceDzd: retailPriceDzd,
-      taxRate,
-      baseUnit,
-      purchaseUnit,
-      conversionFactor,
-      retailUnit,
-      wholesaleUnit,
-      stock,
-      minStock,
-      maxStock,
-      location: location.trim(),
-      batchNumber: batchNumber.trim() || undefined,
-      mfgDate: mfgDate || undefined,
-      expDate: expDate || undefined,
-      imageUrl,
-      status: isActive ? 'Active' : 'Inactive',
-    });
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await onSave({
+        id: initialProduct?.id ?? `prod-${Date.now()}`,
+        nameFr: nameFr.trim(),
+        nameAr: nameAr.trim() || nameFr.trim(),
+        description: description.trim(),
+        sku: sku.trim(),
+        barcode: barcode.trim(),
+        category,
+        brand: brand.trim() || 'Fournia',
+        unit: shortUnit,
+        costDzd,
+        retailPriceDzd,
+        wholesalePriceDzd: retailPriceDzd,
+        taxRate,
+        baseUnit,
+        purchaseUnit,
+        conversionFactor,
+        retailUnit,
+        wholesaleUnit,
+        stock,
+        minStock,
+        maxStock,
+        location: location.trim(),
+        batchNumber: batchNumber.trim() || undefined,
+        mfgDate: mfgDate || undefined,
+        expDate: expDate || undefined,
+        imageUrl,
+        status: isActive ? 'Active' : 'Inactive',
+      });
+    } catch (err: any) {
+      setSaveError(err?.message || (locale === 'ar' ? 'تعذر حفظ المنتج.' : 'Erreur lors de l’enregistrement du produit.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -285,13 +295,20 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
           </button>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-lg bg-primary text-on-primary px-5 py-2 text-sm font-semibold hover:opacity-95 transition-opacity shadow-sm"
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary text-on-primary px-5 py-2 text-sm font-semibold hover:opacity-95 transition-opacity shadow-sm disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>{copy.save}</span>
+            <span>{isSaving ? (locale === 'ar' ? 'جاري الحفظ...' : 'Enregistrement...') : copy.save}</span>
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div role="alert" className="rounded-lg bg-error-container border border-error/25 text-on-error-container px-4 py-3 text-sm font-medium">
+          {saveError}
+        </div>
+      )}
 
       {/* Form Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

@@ -83,6 +83,8 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
   const [parentName, setParentName] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [catError, setCatError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const copy = useMemo(
     () =>
@@ -161,76 +163,85 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nameFr.trim()) return;
+    if (!nameFr.trim() || isSaving) return;
+    setCatError(null);
+    setIsSaving(true);
 
-    if (editingId) {
-      if (getAuthToken()) {
-        await api
-          .updateCategory(editingId, {
+    try {
+      if (editingId) {
+        if (getAuthToken()) {
+          await api.updateCategory(editingId, {
             name_fr: nameFr.trim(),
             name_ar: nameAr.trim() || nameFr.trim(),
             description: description.trim() || null,
             is_active: isActive,
-          } as any)
-          .catch(() => {});
+          } as any);
+        }
+        updateCategories((prev) =>
+          prev.map((c) =>
+            c.id === editingId
+              ? {
+                  ...c,
+                  nameFr: nameFr.trim(),
+                  nameAr: nameAr.trim() || nameFr.trim(),
+                  parentName: parentName.trim(),
+                  description: description.trim(),
+                  isActive,
+                }
+              : c
+          )
+        );
+        resetForm();
+        return;
       }
-      updateCategories((prev) =>
-        prev.map((c) =>
-          c.id === editingId
-            ? {
-                ...c,
-                nameFr: nameFr.trim(),
-                nameAr: nameAr.trim() || nameFr.trim(),
-                parentName: parentName.trim(),
-                description: description.trim(),
-                isActive,
-              }
-            : c
-        )
-      );
-      resetForm();
-      return;
-    }
 
-    const slug = nameFr.trim();
-    let createdId = `cat-${Date.now()}`;
-    if (getAuthToken()) {
-      const created: any = await api
-        .createCategory({
+      const slug = nameFr.trim();
+      let createdId = `cat-${Date.now()}`;
+      if (getAuthToken()) {
+        const created: any = await api.createCategory({
           name_fr: nameFr.trim(),
           name_ar: nameAr.trim() || nameFr.trim(),
           code: slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30) || `CAT_${Date.now()}`,
           description: description.trim() || null,
           is_active: isActive,
-        } as any)
-        .catch(() => null);
-      if (created?.id) createdId = String(created.id);
+        } as any);
+        if (created?.id) createdId = String(created.id);
+      }
+      updateCategories((prev) => [
+        ...prev,
+        {
+          id: createdId,
+          nameFr: nameFr.trim(),
+          nameAr: nameAr.trim() || nameFr.trim(),
+          slug,
+          parentName: parentName.trim(),
+          description: description.trim(),
+          isSystem: false,
+          isActive,
+          productsCount: 0,
+        },
+      ]);
+      resetForm();
+    } catch (err: any) {
+      setCatError(err?.message || 'Erreur lors de l’enregistrement de la catégorie.');
+    } finally {
+      setIsSaving(false);
     }
-    updateCategories((prev) => [
-      ...prev,
-      {
-        id: createdId,
-        nameFr: nameFr.trim(),
-        nameAr: nameAr.trim() || nameFr.trim(),
-        slug,
-        parentName: parentName.trim(),
-        description: description.trim(),
-        isSystem: false,
-        isActive,
-        productsCount: 0,
-      },
-    ]);
-    resetForm();
   };
 
   const handleDelete = async (e: React.MouseEvent, cat: CategoryItem) => {
     e.stopPropagation();
     if (cat.productsCount > 0) return;
-    if (getAuthToken()) {
-      await api.deleteCategory(cat.id).catch(() => {});
+    setCatError(null);
+    try {
+      if (getAuthToken()) {
+        await api.deleteCategory(cat.id);
+      }
+      updateCategories((prev) => prev.filter((c) => c.id !== cat.id));
+      if (editingId === cat.id) resetForm();
+    } catch (err: any) {
+      setCatError(err?.message || 'Impossible de supprimer la catégorie.');
     }
-    updateCategories((prev) => prev.filter((c) => c.id !== cat.id));
-    if (editingId === cat.id) resetForm();
   };
 
   return (
@@ -247,6 +258,12 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
         </h1>
         <p className="text-sm text-on-surface-variant">{copy.subtitle}</p>
       </div>
+
+      {catError && (
+        <div role="alert" className="rounded-lg bg-error-container border border-error/25 text-on-error-container px-4 py-3 text-sm font-medium">
+          {catError}
+        </div>
+      )}
 
       {/* Split Grid: Category Table (8 cols) + Add/Edit Category Form (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
