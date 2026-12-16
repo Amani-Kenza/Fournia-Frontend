@@ -25,7 +25,13 @@ import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { PaymentMethod, PriceLevel, SaleRecord } from '../types';
 
-type PosCategory = 'all' | 'fondant' | 'chocolate' | 'packaging' | 'decor' | 'tools';
+type PosIconKind = 'fondant' | 'chocolate' | 'packaging' | 'decor' | 'tools';
+
+interface PosCategoryItem {
+  id: string;
+  nameFr: string;
+  nameAr: string;
+}
 
 interface PosUnit {
   id: string;
@@ -41,7 +47,8 @@ interface PosProduct {
   nameAr: string;
   sku: string;
   barcode: string;
-  category: Exclude<PosCategory, 'all'>;
+  categoryId: string;
+  category: PosIconKind;
   stock: number;
   stockUnit: string;
   imageUrl?: string;
@@ -63,7 +70,7 @@ const POS_CUSTOMERS: Array<{ id: string; name: string; defaultTier: PriceLevel }
 
 type PosPayMethod = 'Cash' | 'Card (CIB)' | 'Bank Transfer' | 'Mixed' | 'Partial' | 'Customer Credit';
 
-const getCatIcon = (category: Exclude<PosCategory, 'all'>) => {
+const getCatIcon = (category: PosIconKind) => {
   switch (category) {
     case 'packaging':
       return { Icon: Package, cls: 'bg-primary-container text-on-primary-container' };
@@ -89,10 +96,11 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const customerRef = useRef<HTMLSelectElement | null>(null);
 
   const [products, setProducts] = useState<PosProduct[]>(POS_PRODUCTS);
+  const [backendCategories, setBackendCategories] = useState<PosCategoryItem[]>([]);
   const [customers, setCustomers] = useState<Array<{ id: string; name: string; defaultTier: PriceLevel }>>(POS_CUSTOMERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
-  const [activeCat, setActiveCat] = useState<PosCategory>('all');
+  const [activeCat, setActiveCat] = useState<string>('all');
   const [priceTier, setPriceTier] = useState<PriceLevel>('retail');
   const [customerId, setCustomerId] = useState('walkin');
   const [orderDiscount, setOrderDiscount] = useState(0);
@@ -206,7 +214,19 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       api.listProducts().catch(() => ({ data: [] })),
       api.listInventoryBalances().catch(() => []),
       api.listCustomers().catch(() => []),
-    ]).then(([prodRes, balRes, custRes]) => {
+      api.listCategories().catch(() => []),
+    ]).then(([prodRes, balRes, custRes, catRes]) => {
+      if (Array.isArray(catRes)) {
+        setBackendCategories(
+          catRes
+            .filter((c: any) => c.is_active !== false)
+            .map((c: any) => ({
+              id: String(c.id),
+              nameFr: String(c.name_fr || c.name || ''),
+              nameAr: String(c.name_ar || c.name_fr || ''),
+            }))
+        );
+      }
       const balMap = new Map<string, number>();
       if (Array.isArray(balRes)) {
         balRes.forEach((b: any) => {
@@ -220,7 +240,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         .map((p: any) => {
           const unitLabel = p.base_unit?.code || p.baseUnit?.code || 'pcs';
           const catRaw = String(p.category?.code || '').toLowerCase();
-          const category: Exclude<PosCategory, 'all'> =
+          const category: PosIconKind =
             catRaw.includes('fond') ? 'fondant'
             : catRaw.includes('choc') ? 'chocolate'
             : catRaw.includes('dec') ? 'decor'
@@ -232,6 +252,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             nameAr: String(p.name_ar || p.name_fr || ''),
             sku: String(p.sku || ''),
             barcode: String(p.barcode || ''),
+            categoryId: String(p.category_id || p.category?.id || ''),
             category,
             stock: balMap.get(String(p.id)) ?? 0,
             stockUnit: unitLabel,
@@ -264,7 +285,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
-      const matchCat = activeCat === 'all' || p.category === activeCat;
+      const matchCat = activeCat === 'all' || p.categoryId === activeCat;
       const matchQ =
         !q ||
         p.nameFr.toLowerCase().includes(q) ||
@@ -451,13 +472,12 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const categories: Array<{ key: PosCategory; label: string }> = [
+  const categories: Array<{ key: string; label: string }> = [
     { key: 'all', label: copy.all },
-    { key: 'fondant', label: copy.fondant },
-    { key: 'chocolate', label: copy.chocolate },
-    { key: 'packaging', label: copy.packaging },
-    { key: 'decor', label: copy.decor },
-    { key: 'tools', label: copy.tools },
+    ...backendCategories.map((c) => ({
+      key: c.id,
+      label: locale === 'ar' ? c.nameAr : c.nameFr,
+    })),
   ];
 
   return (
