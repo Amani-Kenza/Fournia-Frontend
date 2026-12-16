@@ -426,8 +426,9 @@ export const api = {
     return requestJson<unknown[]>('/brands');
   },
 
-  async listInventoryAlerts(): Promise<unknown[]> {
-    return requestJson<unknown[]>('/inventory/alerts');
+  async listInventoryAlerts(days?: number): Promise<{ expiry_alert_days?: number; low_stock?: any[]; expiring_batches?: any[] }> {
+    const query = days ? `?days=${encodeURIComponent(String(days))}` : '';
+    return requestJson(`/inventory/alerts${query}`);
   },
 
   async listExpenseCategories(): Promise<unknown[]> {

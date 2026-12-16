@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { FourniaMark } from './AuthSplitLayout';
 import { useI18n } from '../i18n';
-import { subscribeApiLoading } from '../services/api';
+import { api, getAuthToken, subscribeApiLoading } from '../services/api';
 import { NavSection, User } from '../types';
 
 interface AppShellProps {
@@ -73,9 +73,69 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [openMenu, setOpenMenu] = useState<'quick' | 'lang' | 'notif' | 'profile' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [apiLoadingCount, setApiLoadingCount] = useState(0);
+  const [notifications, setNotifications] = useState<
+    Array<{ id: string; kind: 'low_stock' | 'expiry'; title: string; detail: string; isExpired?: boolean }>
+  >([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => subscribeApiLoading(setApiLoadingCount), []);
+
+  const loadNotifications = React.useCallback(() => {
+    if (!getAuthToken()) return;
+    api
+      .listInventoryAlerts(10)
+      .then((res) => {
+        const items: Array<{ id: string; kind: 'low_stock' | 'expiry'; title: string; detail: string; isExpired?: boolean }> = [];
+
+        const lowStock = Array.isArray(res?.low_stock) ? res.low_stock : [];
+        lowStock.forEach((b: any) => {
+          const prodName = isAr ? b.product?.name_ar || b.product?.name_fr : b.product?.name_fr;
+          const qty = Number(b.quantity_base ?? 0);
+          const min = Number(b.product?.min_stock ?? 0);
+          const unit = b.product?.base_unit?.code || '';
+          items.push({
+            id: `low-${b.id || b.product_id}`,
+            kind: 'low_stock',
+            title: isAr ? 'تنبيه مخزون منخفض' : 'Alerte stock faible',
+            detail: isAr
+              ? `${prodName || 'منتج'} : ${qty} ${unit} (الحد الأدنى ${min})`
+              : `${prodName || 'Produit'} : ${qty} ${unit} (min ${min})`,
+          });
+        });
+
+        const batches = Array.isArray(res?.expiring_batches) ? res.expiring_batches : [];
+        const todayMs = new Date().setHours(0, 0, 0, 0);
+        batches.forEach((batch: any) => {
+          const prodName = isAr ? batch.product?.name_ar || batch.product?.name_fr : batch.product?.name_fr;
+          const expStr = String(batch.expiry_date || '').slice(0, 10);
+          const expMs = expStr ? new Date(expStr).setHours(0, 0, 0, 0) : todayMs;
+          const daysLeft = Math.ceil((expMs - todayMs) / (1000 * 60 * 60 * 24));
+          const isExpired = daysLeft < 0;
+          items.push({
+            id: `exp-${batch.id}`,
+            kind: 'expiry',
+            isExpired,
+            title: isExpired
+              ? isAr
+                ? 'منتج منتهي الصلاحية'
+                : 'Produit expiré'
+              : isAr
+                ? `ينتهي خلال ${daysLeft} يوم`
+                : `Expire dans ${daysLeft} j`,
+            detail: `${prodName || 'Produit'} · Lot ${batch.batch_number || '-'} (${expStr})`,
+          });
+        });
+
+        setNotifications(items);
+      })
+      .catch(() => {});
+  }, [isAr]);
+
+  useEffect(() => {
+    loadNotifications();
+    const timer = window.setInterval(loadNotifications, 60000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -414,14 +474,22 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setOpenMenu(openMenu === 'notif' ? null : 'notif')}
+                onClick={() => {
+                  const next = openMenu === 'notif' ? null : 'notif';
+                  setOpenMenu(next);
+                  if (next === 'notif') loadNotifications();
+                }}
                 aria-haspopup="true"
                 aria-expanded={openMenu === 'notif'}
                 aria-label="Notifications"
                 className="relative inline-flex items-center justify-center w-9 h-9 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface cursor-pointer"
               >
                 <Bell className="w-[18px] h-[18px]" />
-                <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-tertiary" />
+                {notifications.length > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-on-error text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {notifications.length}
+                  </span>
+                )}
               </button>
               {openMenu === 'notif' && (
                 <div className="absolute end-0 mt-2 w-80 rounded-md bg-surface-container-lowest border border-outline-variant shadow-lg z-30 overflow-hidden">
@@ -429,29 +497,37 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <span className="text-[13px] font-semibold text-on-surface">
                       {isAr ? 'التنبيهات' : 'Notifications'}
                     </span>
-                    <span className="text-[11px] font-semibold rounded-full bg-secondary-container text-on-secondary-container px-2 py-0.5">
-                      {isAr ? '2 جديدة' : '2 nouvelles'}
+                    <span className="text-[11px] font-semibold rounded-full bg-secondary-container text-on-secondary-container px-2 py-0.5 tabular-nums">
+                      {isAr ? `${notifications.length} تنبيه` : `${notifications.length} alerte(s)`}
                     </span>
                   </div>
-                  <div className="divide-y divide-outline-variant">
-                    <div className="px-4 py-3 hover:bg-surface-container-low/50">
-                      <p className="text-[13px] font-semibold text-on-surface">
-                        {isAr ? 'تنبيه مخزون منخفض' : 'Alerte stock faible'}
-                      </p>
-                      <p className="text-[12px] text-on-surface-variant mt-0.5">
-                        {isAr
-                          ? 'فوندان أبيض ساتان أيس (5 كغ) متبقي 4 علب.'
-                          : 'Fondant Satin Ice Blanc (5 kg) : 4 seaux restants.'}
-                      </p>
-                    </div>
-                    <div className="px-4 py-3 hover:bg-surface-container-low/50">
-                      <p className="text-[13px] font-semibold text-on-surface">
-                        {isAr ? 'تم استلام طلبية مورد' : 'Livraison fournisseur enregistrée'}
-                      </p>
-                      <p className="text-[12px] text-on-surface-variant mt-0.5">
-                        PO-2026-084 · Atlas Pastry Imports
-                      </p>
-                    </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-outline-variant">
+                    {notifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-[12px] text-on-surface-variant">
+                        {isAr ? 'لا توجد تنبيهات مخزون أو صلاحية.' : 'Aucune alerte de stock ou d’expiration.'}
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectSection('inventory');
+                            setOpenMenu(null);
+                          }}
+                          className="w-full text-start px-4 py-3 hover:bg-surface-container-low/50 cursor-pointer block"
+                        >
+                          <p
+                            className={`text-[13px] font-semibold ${
+                              n.isExpired ? 'text-error' : n.kind === 'expiry' ? 'text-warning' : 'text-on-surface'
+                            }`}
+                          >
+                            {n.title}
+                          </p>
+                          <p className="text-[12px] text-on-surface-variant mt-0.5">{n.detail}</p>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
