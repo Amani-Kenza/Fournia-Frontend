@@ -108,6 +108,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   const [amountPaid, setAmountPaid] = useState<number>(0);
 
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [cashSessionStatus, setCashSessionStatus] = useState<'open' | 'closed' | null>(null);
 
   const [heldSales, setHeldSales] = useState<Array<{ id: string; items: CartLine[] }>>([]);
 
@@ -215,7 +216,13 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       api.listInventoryBalances().catch(() => []),
       api.listCustomers().catch(() => []),
       api.listCategories().catch(() => []),
-    ]).then(([prodRes, balRes, custRes, catRes]) => {
+      api.listCashSessions().catch(() => []),
+    ]).then(([prodRes, balRes, custRes, catRes, cashRes]) => {
+      if (Array.isArray(cashRes) && cashRes.length > 0) {
+        setCashSessionStatus((cashRes[0] as any)?.status === 'open' ? 'open' : 'closed');
+      } else {
+        setCashSessionStatus('closed');
+      }
       if (Array.isArray(catRes)) {
         setBackendCategories(
           catRes
@@ -492,9 +499,33 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
               <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
               <span className="font-medium text-on-surface">{copy.title}</span>
             </nav>
-            <h1 className="font-headline text-[22px] leading-[28px] font-semibold text-on-surface">
-              {copy.title}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-headline text-[22px] leading-[28px] font-semibold text-on-surface">
+                {copy.title}
+              </h1>
+              {cashSessionStatus && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    cashSessionStatus === 'open'
+                      ? 'bg-success-container text-on-success-container'
+                      : 'bg-warning-container text-on-warning-container'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      cashSessionStatus === 'open' ? 'bg-success' : 'bg-warning'
+                    }`}
+                  />
+                  {cashSessionStatus === 'open'
+                    ? locale === 'ar'
+                      ? 'الصندوق مفتوح'
+                      : 'Caisse ouverte'
+                    : locale === 'ar'
+                      ? 'الصندوق مغلق'
+                      : 'Caisse fermée'}
+                </span>
+              )}
+            </div>
           </div>
 
           {toast && (

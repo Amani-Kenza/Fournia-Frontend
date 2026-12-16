@@ -207,6 +207,15 @@ export const CashRegisterPage: React.FC = () => {
           <p className="font-headline text-xl font-bold text-primary mt-1 tabular-nums">
             {formatDzd(session.expectedCashDzd, locale)}
           </p>
+          <p className="text-[11px] text-on-surface-variant mt-1 tabular-nums">
+            {locale === 'ar' ? 'مبيعات POS:' : 'Ventes POS :'}{' '}
+            {formatDzd(
+              session.movements
+                .filter((m) => m.direction === 'inflow' && m.reason.startsWith('Vente POS'))
+                .reduce((acc, m) => acc + m.amountDzd, 0),
+              locale
+            )}
+          </p>
         </div>
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4">
           <p className="text-xs font-medium text-on-surface-variant">{copy.variance}</p>
