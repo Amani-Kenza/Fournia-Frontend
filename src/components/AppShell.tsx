@@ -77,6 +77,34 @@ export const AppShell: React.FC<AppShellProps> = ({
     Array<{ id: string; kind: 'low_stock' | 'expiry'; title: string; detail: string; isExpired?: boolean }>
   >([]);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const prevNotifIdsRef = useRef<Set<string>>(new Set());
+
+  const playNotificationSound = React.useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [880, 1174.66].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.12);
+        gain.gain.setValueAtTime(0.001, now + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.12 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.12);
+        osc.stop(now + i * 0.12 + 0.24);
+      });
+      window.setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 600);
+    } catch {
+      // Ignore audio errors when autoplay is blocked or in headless test environments
+    }
+  }, []);
 
   useEffect(() => subscribeApiLoading(setApiLoadingCount), []);
 
@@ -126,10 +154,15 @@ export const AppShell: React.FC<AppShellProps> = ({
           });
         });
 
+        const hasNewAlert = items.some((it) => !prevNotifIdsRef.current.has(it.id));
+        prevNotifIdsRef.current = new Set(items.map((it) => it.id));
         setNotifications(items);
+        if (hasNewAlert && items.length > 0) {
+          playNotificationSound();
+        }
       })
       .catch(() => {});
-  }, [isAr]);
+  }, [isAr, playNotificationSound]);
 
   useEffect(() => {
     loadNotifications();
@@ -486,8 +519,11 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 <Bell className="w-[18px] h-[18px]" />
                 {notifications.length > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-on-error text-[10px] font-bold flex items-center justify-center tabular-nums">
-                    {notifications.length}
+                  <span
+                    aria-label={`${notifications.length} notifications`}
+                    className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-on-error ring-2 ring-surface-container-lowest text-[10px] font-bold flex items-center justify-center tabular-nums"
+                  >
+                    {notifications.length > 99 ? '99+' : notifications.length}
                   </span>
                 )}
               </button>
