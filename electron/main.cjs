@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
 const path = require('path');
 
@@ -99,10 +100,58 @@ function createWindow() {
     console.log('[RJ11 Cash Drawer] Pulse signal fired. Reason:', reason);
     return { success: true, kicked_at: new Date().toISOString() };
   });
+
+  ipcMain.handle('updater:check', async () => {
+    if (!app.isPackaged) return { status: 'dev' };
+    try {
+      await autoUpdater.checkForUpdates();
+      return { status: 'checking' };
+    } catch {
+      return { status: 'error' };
+    }
+  });
+
+  ipcMain.handle('updater:install', () => {
+    if (app.isPackaged) {
+      autoUpdater.quitAndInstall(false, true);
+    }
+    return { success: true };
+  });
+}
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) return;
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  const sendStatus = (payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('updater:status', payload);
+    }
+  };
+
+  autoUpdater.on('checking-for-update', () => sendStatus({ state: 'checking' }));
+  autoUpdater.on('update-available', (info) =>
+    sendStatus({ state: 'available', version: info?.version })
+  );
+  autoUpdater.on('update-not-available', () => sendStatus({ state: 'up-to-date' }));
+  autoUpdater.on('download-progress', (progress) =>
+    sendStatus({ state: 'downloading', percent: Math.round(progress?.percent || 0) })
+  );
+  autoUpdater.on('update-downloaded', (info) =>
+    sendStatus({ state: 'downloaded', version: info?.version })
+  );
+  autoUpdater.on('error', () => sendStatus({ state: 'error' }));
+
+  setTimeout(() => {
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  }, 3000);
 }
 
 app.whenReady().then(() => {
   createWindow();
+  setupAutoUpdater();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -6,5 +6,12 @@ contextBridge.exposeInMainWorld('fourniaHardware', {
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   setAuthToken: (token) => ipcRenderer.invoke('auth:set-token', token),
   getAuthToken: () => ipcRenderer.invoke('auth:get-token'),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  onUpdateStatus: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('updater:status', handler);
+    return () => ipcRenderer.removeListener('updater:status', handler);
+  },
   isDesktop: true,
 });

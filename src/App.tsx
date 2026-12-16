@@ -35,6 +35,17 @@ export const AppContent: React.FC = () => {
   const [authView, setAuthView] = useState<AuthView>('login');
   const [checkingSession, setCheckingSession] = useState<boolean>(!!getAuthToken());
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const [updateInfo, setUpdateInfo] = useState<{ state: string; version?: string; percent?: number } | null>(null);
+
+  useEffect(() => {
+    const hw = (window as any).fourniaHardware;
+    if (!hw?.onUpdateStatus) return;
+    return hw.onUpdateStatus((payload: { state: string; version?: string; percent?: number }) => {
+      if (payload?.state === 'downloading' || payload?.state === 'downloaded') {
+        setUpdateInfo(payload);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (!getAuthToken()) return;
@@ -99,33 +110,53 @@ export const AppContent: React.FC = () => {
   }
 
   return (
-    <AppShell
-      user={user}
-      activeSection={activeSection}
-      onSelectSection={setActiveSection}
-      onLogout={async () => {
-        await api.logout();
-        setUser(null);
-        setAuthView('login');
-      }}
-    >
-      {activeSection === 'dashboard' && <DashboardPage onNavigate={setActiveSection} />}
-      {activeSection === 'pos' && <PosPage />}
-      {activeSection === 'sales' && <SalesPage />}
-      {activeSection === 'products' && <ProductsPage />}
-      {activeSection === 'categories' && <CategoriesPage />}
-      {activeSection === 'inventory' && <InventoryPage />}
-      {activeSection === 'stock-movements' && <StockMovementsPage />}
-      {activeSection === 'purchases' && <PurchasesPage />}
-      {activeSection === 'suppliers' && <SuppliersPage />}
-      {activeSection === 'customers' && <CustomersPage />}
-      {/* {activeSection === 'payments' && <PaymentsPage />} */}
-      {activeSection === 'expenses' && <ExpensesPage />}
-      {activeSection === 'cash-register' && <CashRegisterPage />}
-      {activeSection === 'reports' && <ReportsPage />}
-      {activeSection === 'users-roles' && <UsersRolesPage />}
-      {activeSection === 'settings' && <SettingsPage />}
-    </AppShell>
+    <>
+      {updateInfo && (
+        <div className="fixed bottom-4 right-4 z-50 rounded-xl bg-primary text-on-primary shadow-lg px-4 py-3 flex items-center gap-3 text-xs font-medium">
+          {updateInfo.state === 'downloading' ? (
+            <span>Téléchargement de la mise à jour… {updateInfo.percent ?? 0}%</span>
+          ) : (
+            <>
+              <span>Mise à jour {updateInfo.version ? `v${updateInfo.version} ` : ''}prête à installer</span>
+              <button
+                type="button"
+                onClick={() => (window as any).fourniaHardware?.installUpdate?.()}
+                className="rounded-lg bg-on-primary text-primary px-3 py-1.5 font-semibold hover:opacity-90"
+              >
+                Redémarrer
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <AppShell
+        user={user}
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onLogout={async () => {
+          await api.logout();
+          setUser(null);
+          setAuthView('login');
+        }}
+      >
+        {activeSection === 'dashboard' && <DashboardPage onNavigate={setActiveSection} />}
+        {activeSection === 'pos' && <PosPage />}
+        {activeSection === 'sales' && <SalesPage />}
+        {activeSection === 'products' && <ProductsPage />}
+        {activeSection === 'categories' && <CategoriesPage />}
+        {activeSection === 'inventory' && <InventoryPage />}
+        {activeSection === 'stock-movements' && <StockMovementsPage />}
+        {activeSection === 'purchases' && <PurchasesPage />}
+        {activeSection === 'suppliers' && <SuppliersPage />}
+        {activeSection === 'customers' && <CustomersPage />}
+        {/* {activeSection === 'payments' && <PaymentsPage />} */}
+        {activeSection === 'expenses' && <ExpensesPage />}
+        {activeSection === 'cash-register' && <CashRegisterPage />}
+        {activeSection === 'reports' && <ReportsPage />}
+        {activeSection === 'users-roles' && <UsersRolesPage />}
+        {activeSection === 'settings' && <SettingsPage />}
+      </AppShell>
+    </>
   );
 };
 
