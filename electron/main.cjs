@@ -19,6 +19,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 720,
     title: 'Fournia POS, Fournitures & Ingrédients de Gâteaux',
+    icon: path.join(__dirname, '../build/icon.png'),
     backgroundColor: '#F5F8FC',
     autoHideMenuBar: true,
     webPreferences: {
