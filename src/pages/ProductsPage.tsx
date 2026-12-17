@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Eye,
   Pencil,
+  Trash2,
   Package,
   Layers,
   Sparkles,
@@ -93,6 +94,9 @@ export const ProductsPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [importMessage, setImportMessage] = useState<string | null>(null);
@@ -210,6 +214,10 @@ export const ProductsPage: React.FC = () => {
             cancel: 'إلغاء',
             save: 'حفظ',
             close: 'إغلاق',
+            deleteLabel: 'حذف المنتج',
+            deleteConfirmTitle: 'تأكيد حذف المنتج',
+            deleteConfirmDesc: 'سيتم أرشفة هذا المنتج وإخفاؤه من الكتالوج ونقطة البيع مع الحفاظ على سجل المبيعات.',
+            confirmDelete: 'حذف',
           }
         : {
             home: 'Accueil',
@@ -261,6 +269,10 @@ export const ProductsPage: React.FC = () => {
             cancel: 'Annuler',
             save: 'Enregistrer',
             close: 'Fermer',
+            deleteLabel: 'Supprimer le produit',
+            deleteConfirmTitle: 'Supprimer ce produit ?',
+            deleteConfirmDesc: 'Le produit sera archivé et masqué du catalogue et du POS tout en conservant l’historique des ventes.',
+            confirmDelete: 'Supprimer',
           },
     [locale]
   );
@@ -702,6 +714,17 @@ export const ProductsPage: React.FC = () => {
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
+                          <button
+                            type="button"
+                            aria-label={`${copy.deleteLabel}: ${displayName}`}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(product);
+                            }}
+                            className="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/40 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -827,6 +850,64 @@ export const ProductsPage: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-deep-cocoa/90"
               >
                 {copy.modalEdit}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/40 p-4">
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-outline-variant">
+              <h2 className="font-display font-bold text-lg text-error">{copy.deleteConfirmTitle}</h2>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 rounded hover:bg-surface-container-low text-on-surface-variant"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm">
+              <p className="font-semibold text-on-surface">
+                {locale === 'ar' ? deleteTarget.nameAr : deleteTarget.nameFr}{' '}
+                <span className="font-mono text-xs text-on-surface-variant">({deleteTarget.sku})</span>
+              </p>
+              <p className="text-xs text-on-surface-variant">{copy.deleteConfirmDesc}</p>
+              {deleteError && (
+                <p className="text-xs text-error font-medium">{deleteError}</p>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-outline-variant">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-lg border border-outline-variant text-sm font-medium text-on-surface hover:bg-surface-container-low"
+              >
+                {copy.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={async () => {
+                  setIsDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    if (getAuthToken()) {
+                      await api.archiveProduct(deleteTarget.id);
+                    }
+                    setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+                    setDeleteTarget(null);
+                  } catch (err: any) {
+                    setDeleteError(err?.message || 'Erreur lors de la suppression.');
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-error text-on-error text-sm font-semibold hover:opacity-95 disabled:opacity-50"
+              >
+                {copy.confirmDelete}
               </button>
             </div>
           </div>
