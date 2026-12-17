@@ -1,6 +1,6 @@
 {
   "name": "fournia-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Fournia Desktop POS & Stock Terminal",
   "main": "electron/main.cjs",
