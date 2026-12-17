@@ -36,6 +36,7 @@
       ]
     },
     "nsis": {
+      "artifactName": "Fournia-POS-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
