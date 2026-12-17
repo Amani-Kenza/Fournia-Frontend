@@ -51,6 +51,7 @@ interface PosProduct {
   category: PosIconKind;
   stock: number;
   stockUnit: string;
+  soldQty: number;
   imageUrl?: string;
   units: PosUnit[];
 }
@@ -217,7 +218,15 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       api.listCustomers().catch(() => []),
       api.listCategories().catch(() => []),
       api.listCashSessions().catch(() => []),
-    ]).then(([prodRes, balRes, custRes, catRes, cashRes]) => {
+      api.getReport('product_performance', 'this_month').catch(() => []),
+    ]).then(([prodRes, balRes, custRes, catRes, cashRes, perfRes]) => {
+      const soldMap = new Map<string, number>();
+      if (Array.isArray(perfRes)) {
+        perfRes.forEach((r: any) => {
+          const pid = String(r.product?.id || r.product_id || '');
+          if (pid) soldMap.set(pid, Number(r.qty_base ?? 0));
+        });
+      }
       if (Array.isArray(cashRes) && cashRes.length > 0) {
         setCashSessionStatus((cashRes[0] as any)?.status === 'open' ? 'open' : 'closed');
       } else {
@@ -263,6 +272,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             category,
             stock: balMap.get(String(p.id)) ?? 0,
             stockUnit: unitLabel,
+            soldQty: soldMap.get(String(p.id)) ?? 0,
             imageUrl: p.image_url || undefined,
             units: [
               {
@@ -274,6 +284,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             ],
           };
         });
+      mapped.sort((a, b) => b.soldQty - a.soldQty);
       setProducts(mapped);
 
       if (Array.isArray(custRes) && custRes.length > 0) {
@@ -289,9 +300,12 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     });
   }, []);
 
+  const TOP_DEFAULT_LIMIT = 12;
+  const isDefaultBrowse = !searchQuery.trim() && activeCat === 'all';
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const matchCat = activeCat === 'all' || p.categoryId === activeCat;
       const matchQ =
         !q ||
@@ -301,7 +315,8 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         p.barcode.includes(q);
       return matchCat && matchQ;
     });
-  }, [products, activeCat, searchQuery]);
+    return isDefaultBrowse ? list.slice(0, TOP_DEFAULT_LIMIT) : list;
+  }, [products, activeCat, searchQuery, isDefaultBrowse]);
 
   const addToCart = (productId: string) => {
     const prod = products.find((p) => p.id === productId);
@@ -488,9 +503,9 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
   ];
 
   return (
-    <div className="-m-4 lg:-m-6 grid grid-cols-1 xl:grid-cols-12 items-stretch min-h-[calc(100vh-64px)]">
+    <div className="-m-4 lg:-m-6 grid grid-cols-1 xl:grid-cols-12 items-stretch xl:h-[calc(100vh-64px)] xl:overflow-hidden">
       {/* LEFT / MAIN AREA (7 cols) */}
-      <section aria-label="Product catalog" className="xl:col-span-7 p-4 lg:p-5 flex flex-col gap-4">
+      <section aria-label="Product catalog" className="xl:col-span-7 p-4 lg:p-5 flex flex-col gap-4 xl:h-full xl:min-h-0 xl:overflow-hidden">
         {/* Compact Header + Inline Toast */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -621,8 +636,16 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           ))}
         </div>
 
-        {/* Product Grid or Empty State */}
-        {filteredProducts.length === 0 ? (
+        {/* Product Grid or Empty State (independently scrollable) */}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          {isDefaultBrowse && products.length > TOP_DEFAULT_LIMIT && (
+            <p className="text-[11px] text-on-surface-variant mb-2.5">
+              {locale === 'ar'
+                ? `عرض أكثر ${TOP_DEFAULT_LIMIT} منتجاً استخداماً من أصل ${products.length} — استخدم البحث لعرض الكل.`
+                : `Affichage des ${TOP_DEFAULT_LIMIT} produits les plus utilisés sur ${products.length} — utilisez la recherche ou les catégories pour voir plus.`}
+            </p>
+          )}
+          {filteredProducts.length === 0 ? (
           <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center flex flex-col items-center gap-3">
             <div className="w-11 h-11 rounded-full bg-surface-container-low text-on-surface-variant flex items-center justify-center">
               <SearchX className="w-5 h-5" />
@@ -701,13 +724,14 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
               );
             })}
           </div>
-        )}
+          )}
+        </div>
       </section>
 
-      {/* RIGHT / ORDER PANEL (5 cols, flush full-height) */}
+      {/* RIGHT / ORDER PANEL (5 cols, fixed full-height, non-scrollable sidebar) */}
       <aside
         aria-label="Current order"
-        className="xl:col-span-5 bg-surface-container-lowest border-t xl:border-t-0 xl:border-l border-outline-variant flex flex-col justify-between min-h-[calc(100vh-64px)] overflow-hidden"
+        className="xl:col-span-5 bg-surface-container-lowest border-t xl:border-t-0 xl:border-l border-outline-variant flex flex-col justify-between xl:h-full xl:min-h-0 overflow-hidden"
       >
         {/* Cart Utility Actions */}
         <div className="p-3.5 border-b border-outline-variant flex flex-col gap-3 bg-surface-container-low/40 shrink-0">
@@ -768,7 +792,7 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
             <p className="text-xs text-on-surface-variant">{copy.emptyCartDesc}</p>
           </div>
         ) : (
-          <div className="flex-1 divide-y divide-outline-variant overflow-y-auto px-3.5">
+          <div className="flex-1 min-h-0 divide-y divide-outline-variant overflow-y-auto px-3.5">
             {cart.map((item, idx) => {
               const p = products.find((x) => x.id === item.productId);
               if (!p) return null;
