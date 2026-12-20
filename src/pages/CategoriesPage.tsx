@@ -3,6 +3,8 @@ import { Cake, ChevronRight, Cookie, Package, Plus, Sparkles, Trash2 } from 'luc
 import { useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { CategoryItem } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 export const INITIAL_CATEGORIES: CategoryItem[] = [];
 
@@ -247,16 +249,65 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-1">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-          <span>{copy.home}</span>
-          <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
-          <span className="font-medium text-on-surface">{copy.categories}</span>
-        </nav>
-        <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-on-surface">
-          {copy.categories}
-        </h1>
-        <p className="text-sm text-on-surface-variant">{copy.subtitle}</p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant">
+            <span>{copy.home}</span>
+            <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+            <span className="font-medium text-on-surface">{copy.categories}</span>
+          </nav>
+          <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-on-surface">
+            {copy.categories}
+          </h1>
+          <p className="text-sm text-on-surface-variant">{copy.subtitle}</p>
+        </div>
+
+        <CsvToolbar
+          onExport={() =>
+            downloadCsv(
+              'fournia-categories.csv',
+              ['Name FR', 'Name AR', 'Description', 'Active'],
+              categories.map((c) => [c.nameFr, c.nameAr, c.description || '', c.isActive ? '1' : '0'])
+            )
+          }
+          importHint="Format CSV : Name FR, Name AR, Description"
+          onImportRows={async (rows) => {
+            const start = rows[0]?.[0]?.toLowerCase().includes('name') ? 1 : 0;
+            let count = 0;
+            const added: CategoryItem[] = [];
+            for (let i = start; i < rows.length; i += 1) {
+              const name = rows[i][0]?.trim();
+              if (!name) continue;
+              const nameArVal = rows[i][1]?.trim() || name;
+              const descVal = rows[i][2]?.trim() || '';
+              let id = `cat-${Date.now()}-${i}`;
+              if (getAuthToken()) {
+                const created: any = await api.createCategory({
+                  name_fr: name,
+                  name_ar: nameArVal,
+                  code: name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 24) || `CAT_${i}`,
+                  description: descVal || null,
+                  is_active: true,
+                } as any);
+                if (created?.id) id = String(created.id);
+              }
+              added.push({
+                id,
+                nameFr: name,
+                nameAr: nameArVal,
+                slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `cat-${i}`,
+                parentName: '',
+                description: descVal,
+                isSystem: false,
+                isActive: true,
+                productsCount: 0,
+              });
+              count += 1;
+            }
+            if (added.length > 0) updateCategories((prev) => [...prev, ...added]);
+            return count;
+          }}
+        />
       </div>
 
       {catError && (

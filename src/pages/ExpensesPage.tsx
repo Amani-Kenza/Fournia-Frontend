@@ -3,6 +3,8 @@ import { ChevronRight, Plus, Receipt, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { ExpenseItem } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_EXPENSES: ExpenseItem[] = [];
 
@@ -146,14 +148,61 @@ export const ExpensesPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{copy.addBtn}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <CsvToolbar
+            onExport={() =>
+              downloadCsv(
+                'fournia-expenses.csv',
+                ['Date', 'Title', 'Category', 'Amount DZD', 'Notes'],
+                expenses.map((ex) => [ex.expenseDate, ex.title, ex.categoryLabelFr, ex.amountDzd, ex.notes || ''])
+              )
+            }
+            importHint="Format CSV : Date (YYYY-MM-DD), Title, Amount DZD, Notes"
+            onImportRows={async (rows) => {
+              const start = rows[0]?.[0]?.toLowerCase().includes('date') ? 1 : 0;
+              const added: ExpenseItem[] = [];
+              for (let i = start; i < rows.length; i += 1) {
+                const cols = rows[i];
+                const expTitle = cols[1]?.trim();
+                const expAmt = Number(cols[2]);
+                if (!expTitle || !(expAmt > 0)) continue;
+                const expDateVal = cols[0]?.trim() || new Date().toISOString().slice(0, 10);
+                const expNotes = cols[3]?.trim() || '';
+                let id = `exp-${Date.now()}-${i}`;
+                if (getAuthToken()) {
+                  const created: any = await api.createExpense({
+                    title: expTitle,
+                    amount_dzd: expAmt,
+                    expense_date: expDateVal,
+                    notes: expNotes || null,
+                  });
+                  if (created?.id) id = String(created.id);
+                }
+                added.push({
+                  id,
+                  categoryCode: 'general',
+                  categoryLabelFr: 'Général',
+                  categoryLabelAr: 'عام',
+                  title: expTitle,
+                  amountDzd: expAmt,
+                  paymentMethod: 'cash',
+                  expenseDate: expDateVal,
+                  notes: expNotes || undefined,
+                });
+              }
+              if (added.length > 0) setExpenses((prev) => [...added, ...prev]);
+              return added.length;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{copy.addBtn}</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex items-center justify-between">

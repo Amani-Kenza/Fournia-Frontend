@@ -3,6 +3,8 @@ import { ArrowDownLeft, ArrowUpRight, ChevronRight, Search } from 'lucide-react'
 import { useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { StockMovementItem, StockMovementType } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_MOVEMENTS: StockMovementItem[] = [];
 
@@ -103,16 +105,37 @@ export const StockMovementsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant mb-1">
-          <span>{copy.home}</span>
-          <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
-          <span className="font-semibold text-primary">{copy.title}</span>
-        </nav>
-        <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-primary">
-          {copy.title}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant mb-1">
+            <span>{copy.home}</span>
+            <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+            <span className="font-semibold text-primary">{copy.title}</span>
+          </nav>
+          <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-primary">
+            {copy.title}
+          </h1>
+          <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
+        </div>
+
+        <CsvToolbar
+          onExport={() =>
+            downloadCsv(
+              'fournia-stock-movements.csv',
+              ['Date', 'SKU', 'Product', 'Type', 'Delta', 'Unit', 'Reason', 'User'],
+              movements.map((m) => [
+                m.createdAt,
+                m.sku,
+                m.nameFr,
+                m.movementType,
+                m.quantityDeltaBase,
+                m.unit,
+                m.reason,
+                m.userName,
+              ])
+            )
+          }
+        />
       </div>
 
       <div className="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">

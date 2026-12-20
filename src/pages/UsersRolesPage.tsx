@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, DatabaseBackup, History, Plus, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { ChevronRight, DatabaseBackup, Download, History, Plus, RotateCcw, ShieldCheck, Upload, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { RoleCode } from '../types';
@@ -167,6 +167,49 @@ export const UsersRolesPage: React.FC = () => {
     ]);
   };
 
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+
+  const handleExportFullJson = async () => {
+    setBackupNotice(null);
+    const data = getAuthToken() ? await api.exportBackupJson() : { exported_at: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fournia-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupNotice(locale === 'ar' ? 'تم تصدير النسخة الاحتياطية الكاملة بنجاح.' : 'Sauvegarde complète JSON téléchargée.');
+  };
+
+  const handleImportFullJson = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          if (getAuthToken()) {
+            const res = await api.importBackupJson(parsed);
+            setBackupNotice(
+              locale === 'ar'
+                ? `تمت استعادة ${res.restored} سجل بنجاح.`
+                : `${res.restored} enregistrement(s) restauré(s) avec succès.`
+            );
+          }
+        } catch {
+          setBackupNotice(locale === 'ar' ? 'ملف النسخة الاحتياطية غير صالح.' : 'Fichier JSON invalide.');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    };
+    input.click();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -193,16 +236,43 @@ export const UsersRolesPage: React.FC = () => {
           </button>
         )}
         {tab === 'backups' && (
-          <button
-            type="button"
-            onClick={handleBackup}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold"
-          >
-            <DatabaseBackup className="w-4 h-4" />
-            <span>{copy.triggerBackup}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportFullJson}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-semibold text-on-surface hover:bg-surface-container-low"
+            >
+              <Download className="w-4 h-4" />
+              <span>{locale === 'ar' ? 'تصدير الكل (JSON)' : 'Exporter tout (JSON)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleImportFullJson}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs font-semibold text-primary hover:bg-surface-container-low"
+            >
+              <Upload className="w-4 h-4" />
+              <span>{locale === 'ar' ? 'استعادة من JSON' : 'Restaurer (JSON)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleBackup}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold"
+            >
+              <DatabaseBackup className="w-4 h-4" />
+              <span>{copy.triggerBackup}</span>
+            </button>
+          </div>
         )}
       </div>
+
+      {backupNotice && (
+        <div className="rounded-lg bg-success-container text-on-success-container px-4 py-2.5 text-xs font-semibold flex items-center justify-between">
+          <span>{backupNotice}</span>
+          <button type="button" onClick={() => setBackupNotice(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2 border-b border-outline-variant pb-3">
         <button

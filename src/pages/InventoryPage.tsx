@@ -14,6 +14,8 @@ import {
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { InventoryCountRecord, StockBalanceItem, StockBatchItem } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_BALANCES: StockBalanceItem[] = [];
 
@@ -327,14 +329,33 @@ export const InventoryPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setNewCountOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm self-start sm:self-auto"
-        >
-          <ClipboardCheck className="w-4 h-4" />
-          <span>{copy.newCount}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <CsvToolbar
+            onExport={() =>
+              downloadCsv(
+                'fournia-inventory.csv',
+                ['SKU', 'Product', 'Quantity', 'Unit', 'Min Stock', 'WAC DZD', 'Valuation DZD'],
+                balances.map((b) => [
+                  b.sku,
+                  b.nameFr,
+                  b.quantityBase,
+                  b.unit,
+                  b.minStock,
+                  b.wacCostDzd,
+                  Math.round(b.quantityBase * b.wacCostDzd * 100) / 100,
+                ])
+              )
+            }
+          />
+          <button
+            type="button"
+            onClick={() => setNewCountOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm"
+          >
+            <ClipboardCheck className="w-4 h-4" />
+            <span>{copy.newCount}</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}

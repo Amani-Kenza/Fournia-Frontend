@@ -411,6 +411,17 @@ export const api = {
     return requestJson(`/backups/${id}/restore`, { method: 'POST' });
   },
 
+  async exportBackupJson(): Promise<Record<string, unknown>> {
+    return requestJson<Record<string, unknown>>('/backups/export-json');
+  },
+
+  async importBackupJson(payload: Record<string, unknown>): Promise<{ restored: number }> {
+    return requestJson<{ restored: number }>('/backups/import-json', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   async listUnits(): Promise<unknown[]> {
     return requestJson<unknown[]>('/units');
   },

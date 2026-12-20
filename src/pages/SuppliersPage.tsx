@@ -3,6 +3,8 @@ import { Building2, ChevronRight, Phone, Plus, Search, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { SupplierItem } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_SUPPLIERS: SupplierItem[] = [];
 
@@ -153,14 +155,71 @@ export const SuppliersPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{copy.addSupplier}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <CsvToolbar
+            onExport={() =>
+              downloadCsv(
+                'fournia-suppliers.csv',
+                ['Company Name', 'Contact Person', 'Phone', 'Address', 'Balance Due DZD', 'Notes'],
+                suppliers.map((s) => [
+                  s.companyName,
+                  s.contactPerson || '',
+                  s.phone || '',
+                  s.address || '',
+                  s.balanceDueDzd,
+                  s.notes || '',
+                ])
+              )
+            }
+            importHint="Format CSV : Company Name, Contact Person, Phone, Address, Notes"
+            onImportRows={async (rows) => {
+              const start = rows[0]?.[0]?.toLowerCase().includes('company') || rows[0]?.[0]?.toLowerCase().includes('nom') ? 1 : 0;
+              const added: SupplierItem[] = [];
+              for (let i = start; i < rows.length; i += 1) {
+                const cols = rows[i];
+                const comp = cols[0]?.trim();
+                if (!comp) continue;
+                const contact = cols[1]?.trim() || '';
+                const ph = cols[2]?.trim() || '';
+                const addr = cols[3]?.trim() || '';
+                const nts = cols[4]?.trim() || '';
+                let id = `sup-${Date.now()}-${i}`;
+                if (getAuthToken()) {
+                  const created: any = await api.createSupplier({
+                    company_name: comp,
+                    contact_person: contact || null,
+                    phone: ph || null,
+                    address: addr || null,
+                    notes: nts || null,
+                  });
+                  if (created?.id) id = String(created.id);
+                }
+                added.push({
+                  id,
+                  companyName: comp,
+                  contactPerson: contact,
+                  phone: ph,
+                  address: addr,
+                  notes: nts || undefined,
+                  totalPurchasedDzd: 0,
+                  balanceDueDzd: 0,
+                  purchasesCount: 0,
+                  isActive: true,
+                });
+              }
+              if (added.length > 0) setSuppliers((prev) => [...added, ...prev]);
+              return added.length;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{copy.addSupplier}</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">

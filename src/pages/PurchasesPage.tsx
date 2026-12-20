@@ -3,6 +3,8 @@ import { Banknote, ChevronRight, Loader2, PackageCheck, Plus, Search, Trash2, Tr
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { PurchaseRecord } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 interface SupplierOption {
   id: string;
@@ -379,14 +381,34 @@ export const PurchasesPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{copy.newPurchase}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <CsvToolbar
+            onExport={() =>
+              downloadCsv(
+                'fournia-purchases.csv',
+                ['Reference', 'Date', 'Supplier', 'Status', 'Payment Status', 'Total DZD', 'Paid DZD', 'Balance Due DZD'],
+                purchases.map((p) => [
+                  p.referenceNumber,
+                  p.createdAt,
+                  p.supplierName,
+                  p.status,
+                  p.paymentStatus,
+                  p.totalDzd,
+                  p.paidDzd,
+                  p.balanceDueDzd,
+                ])
+              )
+            }
+          />
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{copy.newPurchase}</span>
+          </button>
+        </div>
       </div>
 
       {errorMsg && (

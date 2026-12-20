@@ -3,6 +3,8 @@ import { Banknote, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { CustomerItem, CustomerType, PriceLevel } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_CUSTOMERS: CustomerItem[] = [];
 
@@ -183,14 +185,75 @@ export const CustomersPage: React.FC = () => {
           <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{copy.addCustomer}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <CsvToolbar
+            onExport={() =>
+              downloadCsv(
+                'fournia-customers.csv',
+                ['Name', 'Type', 'Phone', 'Address', 'Price Level', 'Credit Limit DZD', 'Balance Due DZD'],
+                customers.map((c) => [
+                  c.name,
+                  c.customerType,
+                  c.phone,
+                  c.address || '',
+                  c.defaultPriceLevel,
+                  c.creditLimitDzd ?? '',
+                  c.balanceDueDzd,
+                ])
+              )
+            }
+            importHint="Format CSV : Name, Type (individual/patisserie/wedding/wholesaler), Phone, Address, Price Level (retail/wholesale), Credit Limit"
+            onImportRows={async (rows) => {
+              const start = rows[0]?.[0]?.toLowerCase().includes('name') ? 1 : 0;
+              const added: CustomerItem[] = [];
+              for (let i = start; i < rows.length; i += 1) {
+                const cols = rows[i];
+                const cName = cols[0]?.trim();
+                if (!cName) continue;
+                const cType = (['individual', 'patisserie', 'wedding', 'wholesaler', 'other'].includes(cols[1]?.trim())
+                  ? cols[1].trim()
+                  : 'patisserie') as CustomerType;
+                const cPhone = cols[2]?.trim() || '';
+                const cAddr = cols[3]?.trim() || '';
+                const cTier = (cols[4]?.trim() === 'wholesale' ? 'wholesale' : 'retail') as PriceLevel;
+                const cLimit = Number(cols[5]) || 0;
+                let id = `cust-${Date.now()}-${i}`;
+                if (getAuthToken()) {
+                  const created: any = await api.createCustomer({
+                    name: cName,
+                    customer_type: cType,
+                    phone: cPhone || null,
+                    address: cAddr || null,
+                    default_price_level: cTier,
+                    credit_limit_dzd: cLimit,
+                  });
+                  if (created?.id) id = String(created.id);
+                }
+                added.push({
+                  id,
+                  name: cName,
+                  customerType: cType,
+                  phone: cPhone,
+                  address: cAddr,
+                  defaultPriceLevel: cTier,
+                  creditLimitDzd: cLimit,
+                  balanceDueDzd: 0,
+                  accountCreditDzd: 0,
+                });
+              }
+              if (added.length > 0) setCustomers((prev) => [...added, ...prev]);
+              return added.length;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-95 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{copy.addCustomer}</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-[0_1px_3px_0_rgba(41,39,37,0.04)]">

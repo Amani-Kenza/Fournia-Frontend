@@ -3,6 +3,8 @@ import { Ban, ChevronRight, Printer, RotateCcw, Search, X } from 'lucide-react';
 import { formatDzd, useI18n } from '../i18n';
 import { api, getAuthToken } from '../services/api';
 import { ReturnCondition, SaleRecord } from '../types';
+import { CsvToolbar } from '../components/CsvTools';
+import { downloadCsv } from '../utils/csv';
 
 const INITIAL_SALES: SaleRecord[] = [];
 
@@ -189,16 +191,38 @@ export const SalesPage: React.FC<SalesPageProps> = ({ sales: controlledSales, on
 
   return (
     <div className="space-y-6">
-      <div>
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant mb-1">
-          <span>{copy.home}</span>
-          <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
-          <span className="font-semibold text-primary">{copy.title}</span>
-        </nav>
-        <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-primary">
-          {copy.title}
-        </h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-on-surface-variant mb-1">
+            <span>{copy.home}</span>
+            <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+            <span className="font-semibold text-primary">{copy.title}</span>
+          </nav>
+          <h1 className="font-headline text-[28px] leading-[34px] font-bold tracking-[-0.25px] text-primary">
+            {copy.title}
+          </h1>
+          <p className="text-sm text-on-surface-variant mt-0.5">{copy.subtitle}</p>
+        </div>
+
+        <CsvToolbar
+          onExport={() =>
+            downloadCsv(
+              'fournia-sales.csv',
+              ['Invoice', 'Date', 'Customer', 'Price Level', 'Status', 'Payment Status', 'Total DZD', 'Paid DZD', 'Balance Due DZD'],
+              sales.map((s) => [
+                s.invoiceNumber,
+                s.createdAt,
+                s.customerName,
+                s.priceLevel,
+                s.status,
+                s.paymentStatus,
+                s.totalDzd,
+                s.paidDzd,
+                s.balanceDueDzd,
+              ])
+            )
+          }
+        />
       </div>
 
       {returnSuccess && (
