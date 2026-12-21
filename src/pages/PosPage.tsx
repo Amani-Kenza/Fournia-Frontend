@@ -61,6 +61,9 @@ interface CartLine {
   unitId: string;
   qty: number;
   discount: number;
+  isCustom?: boolean;
+  customName?: string;
+  customPrice?: number;
 }
 
 const POS_PRODUCTS: PosProduct[] = [];
@@ -110,6 +113,10 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cashSessionStatus, setCashSessionStatus] = useState<'open' | 'closed' | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickName, setQuickName] = useState('');
+  const [quickPrice, setQuickPrice] = useState<string>('');
+  const [quickQty, setQuickQty] = useState<number>(1);
 
   const [heldSales, setHeldSales] = useState<Array<{ id: string; items: CartLine[] }>>([]);
 
@@ -341,9 +348,36 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     });
   };
 
+  const handleAddQuickItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = quickName.trim();
+    const price = Number(quickPrice);
+    if (!name || Number.isNaN(price) || price < 0 || quickQty <= 0) return;
+
+    setCart((prev) => [
+      ...prev,
+      {
+        productId: `custom-${Date.now()}`,
+        unitId: 'custom',
+        qty: quickQty,
+        discount: 0,
+        isCustom: true,
+        customName: name,
+        customPrice: price,
+      },
+    ]);
+    setQuickName('');
+    setQuickPrice('');
+    setQuickQty(1);
+    setQuickOpen(false);
+  };
+
   const subtotalDzd = useMemo(
     () =>
       cart.reduce((sum, item) => {
+        if (item.isCustom) {
+          return sum + Math.max(0, (item.customPrice ?? 0) * item.qty - item.discount);
+        }
         const prod = products.find((p) => p.id === item.productId);
         if (!prod) return sum;
         const unit = prod.units.find((u) => u.id === item.unitId) ?? prod.units[0];
@@ -366,7 +400,9 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
     const finalizeLocalSale = (saleRecord: SaleRecord) => {
       const soldByProduct = new Map<string, number>();
       cart.forEach((line) => {
-        soldByProduct.set(line.productId, (soldByProduct.get(line.productId) ?? 0) + line.qty);
+        if (!line.isCustom) {
+          soldByProduct.set(line.productId, (soldByProduct.get(line.productId) ?? 0) + line.qty);
+        }
       });
       setProducts((prev) =>
         prev.map((p) => {
@@ -388,13 +424,23 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           customer_name: customer.name,
           price_level: priceTier,
           discount_dzd: orderDiscount,
-          items: cart.map((line) => ({
-            product_id: line.productId,
-            unit_id: line.unitId !== 'base' ? line.unitId : undefined,
-            price_level: priceTier,
-            quantity: line.qty,
-            discount_dzd: line.discount,
-          })),
+          items: cart.map((line) =>
+            line.isCustom
+              ? {
+                  custom_name: line.customName,
+                  unit_price_dzd: line.customPrice ?? 0,
+                  price_level: priceTier,
+                  quantity: line.qty,
+                  discount_dzd: line.discount,
+                }
+              : {
+                  product_id: line.productId,
+                  unit_id: line.unitId !== 'base' ? line.unitId : undefined,
+                  price_level: priceTier,
+                  quantity: line.qty,
+                  discount_dzd: line.discount,
+                }
+          ),
           payments: effectivePaidDzd > 0 ? [{ method: methodMapped, amount_dzd: effectivePaidDzd }] : [],
         });
 
@@ -412,6 +458,21 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           balanceDueDzd: Number(created?.balance_due_dzd ?? Math.max(0, totalDzd - effectivePaidDzd)),
           payments: [{ method: methodMapped, amountDzd: effectivePaidDzd }],
           items: cart.map((line, i) => {
+            if (line.isCustom) {
+              const unitPrice = line.customPrice ?? 0;
+              return {
+                id: `si-${Date.now()}-${i}`,
+                productId: line.productId,
+                sku: 'LIBRE',
+                nameFr: line.customName || 'Article',
+                nameAr: line.customName || 'منتج',
+                unitLabel: 'pcs',
+                quantity: line.qty,
+                unitPriceDzd: unitPrice,
+                discountDzd: line.discount,
+                lineTotalDzd: Math.max(0, unitPrice * line.qty - line.discount),
+              };
+            }
             const prod = products.find((p) => p.id === line.productId)!;
             const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
             const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
@@ -454,6 +515,21 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
       balanceDueDzd: Math.max(0, totalDzd - effectivePaidDzd),
       payments: [{ method: methodMapped, amountDzd: effectivePaidDzd }],
       items: cart.map((line, i) => {
+        if (line.isCustom) {
+          const unitPrice = line.customPrice ?? 0;
+          return {
+            id: `si-${Date.now()}-${i}`,
+            productId: line.productId,
+            sku: 'LIBRE',
+            nameFr: line.customName || 'Article',
+            nameAr: line.customName || 'منتج',
+            unitLabel: 'pcs',
+            quantity: line.qty,
+            unitPriceDzd: unitPrice,
+            discountDzd: line.discount,
+            lineTotalDzd: Math.max(0, unitPrice * line.qty - line.discount),
+          };
+        }
         const prod = products.find((p) => p.id === line.productId)!;
         const unit = prod.units.find((u) => u.id === line.unitId) ?? prod.units[0];
         const unitPrice = priceTier === 'retail' ? unit.retail : unit.wholesale;
@@ -571,51 +647,118 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
           )}
         </div>
 
-        {/* Search & Barcode Scanner Bar */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="sm:col-span-7 relative flex items-center">
-            <Search className={`w-4 h-4 text-on-surface-variant absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
-            <input
-              ref={searchRef}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={copy.searchPlaceholder}
-              aria-label={copy.searchPlaceholder}
-              className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant text-sm text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
-                isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
-              }`}
-            />
-          </div>
-          <div className="sm:col-span-5 relative flex items-center">
-            <QrCode className={`w-4 h-4 text-primary absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
-            <input
-              ref={barcodeRef}
-              type="text"
-              value={barcodeInput}
-              onChange={(e) => setBarcodeInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  const code = barcodeInput.trim();
-                  const found = products.find(
-                    (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
-                  );
-                  if (found) {
-                    addToCart(found.id);
-                    setBarcodeInput('');
-                  } else if (code) {
-                    setToast({ msg: `Barcode "${code}" not found in catalog.`, type: 'warning' });
+        {/* Search & Barcode Scanner Bar + Quick Add Button */}
+        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-3 flex flex-col gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div className="sm:col-span-5 relative flex items-center">
+              <Search className={`w-4 h-4 text-on-surface-variant absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
+              <input
+                ref={searchRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={copy.searchPlaceholder}
+                aria-label={copy.searchPlaceholder}
+                className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant text-sm text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
+                  isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
+                }`}
+              />
+            </div>
+            <div className="sm:col-span-4 relative flex items-center">
+              <QrCode className={`w-4 h-4 text-primary absolute ${isRtl ? 'right-3' : 'left-3'} pointer-events-none`} />
+              <input
+                ref={barcodeRef}
+                type="text"
+                value={barcodeInput}
+                onChange={(e) => setBarcodeInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const code = barcodeInput.trim();
+                    const found = products.find(
+                      (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
+                    );
+                    if (found) {
+                      addToCart(found.id);
+                      setBarcodeInput('');
+                    } else if (code) {
+                      setToast({ msg: `Barcode "${code}" not found in catalog.`, type: 'warning' });
+                    }
                   }
-                }
-              }}
-              placeholder={copy.barcodePlaceholder}
-              aria-label={copy.barcodePlaceholder}
-              className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant font-mono text-[13px] text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
-                isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
-              }`}
-            />
+                }}
+                placeholder={copy.barcodePlaceholder}
+                aria-label={copy.barcodePlaceholder}
+                className={`h-10 w-full rounded-lg bg-surface-container-low border border-outline-variant font-mono text-[13px] text-on-surface focus:bg-surface-container-lowest focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 ${
+                  isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'
+                }`}
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <button
+                type="button"
+                onClick={() => setQuickOpen((v) => !v)}
+                className="h-10 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary-container/60 text-primary px-3 text-xs font-semibold hover:bg-primary-container"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{locale === 'ar' ? 'منتج سريع' : 'Article rapide'}</span>
+              </button>
+            </div>
           </div>
+
+          {quickOpen && (
+            <form onSubmit={handleAddQuickItem} className="pt-2 border-t border-outline-variant grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              <div className="sm:col-span-5">
+                <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+                  {locale === 'ar' ? 'اسم المنتج' : 'Nom du produit'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quickName}
+                  onChange={(e) => setQuickName(e.target.value)}
+                  placeholder={locale === 'ar' ? 'مثال: علبة تغليف' : 'Ex: Emballage spécial'}
+                  className="h-9 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+                  {locale === 'ar' ? 'السعر (د.ج)' : 'Prix (DZD)'}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  step="any"
+                  value={quickPrice}
+                  onChange={(e) => setQuickPrice(e.target.value)}
+                  placeholder="0"
+                  className="h-9 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 text-xs font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+                  {locale === 'ar' ? 'الكمية' : 'Qté'}
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  step="any"
+                  value={quickQty}
+                  onChange={(e) => setQuickQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="h-9 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 text-xs font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  className="h-9 w-full rounded-lg bg-primary text-on-primary text-xs font-semibold hover:opacity-95"
+                >
+                  {copy.add}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* Category Filter Tabs */}
@@ -794,6 +937,65 @@ export const PosPage: React.FC<PosPageProps> = ({ onSaleCompleted }) => {
         ) : (
           <div className="flex-1 min-h-0 divide-y divide-outline-variant overflow-y-auto px-3.5">
             {cart.map((item, idx) => {
+              if (item.isCustom) {
+                const unitPrice = item.customPrice ?? 0;
+                const lineTotal = Math.max(0, unitPrice * item.qty - item.discount);
+                return (
+                  <div key={`${item.productId}-${idx}`} className="py-3 flex flex-col gap-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-on-surface">{item.customName}</p>
+                        <p className="text-xs text-on-surface-variant tabular-nums">
+                          {formatDzd(unitPrice, locale)} / pcs
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Remove item"
+                        onClick={() => setCart((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-on-surface-variant hover:text-error p-1 rounded"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">
+                        {locale === 'ar' ? 'سريع' : 'Article rapide'}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          onClick={() =>
+                            setCart((prev) =>
+                              prev.map((l, i) => (i === idx && l.qty > 1 ? { ...l, qty: l.qty - 1 } : l))
+                            )
+                          }
+                          className="w-7 h-7 rounded border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center"
+                        >
+                          -
+                        </button>
+                        <span className="font-mono text-xs w-7 text-center tabular-nums">{item.qty}</span>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          onClick={() =>
+                            setCart((prev) =>
+                              prev.map((l, i) => (i === idx ? { ...l, qty: l.qty + 1 } : l))
+                            )
+                          }
+                          className="w-7 h-7 rounded border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low flex items-center justify-center"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <span className="text-sm font-bold text-on-surface tabular-nums">
+                        {formatDzd(lineTotal, locale)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
               const p = products.find((x) => x.id === item.productId);
               if (!p) return null;
               const unit = p.units.find((u) => u.id === item.unitId) ?? p.units[0];

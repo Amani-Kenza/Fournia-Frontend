@@ -42,10 +42,10 @@ export const SalesPage: React.FC<SalesPageProps> = ({ sales: controlledSales, on
           items: Array.isArray(s.items)
             ? s.items.map((it: any) => ({
                 id: String(it.id),
-                productId: String(it.product_id),
-                sku: String(it.product?.sku || ''),
-                nameFr: String(it.product?.name_fr || ''),
-                nameAr: String(it.product?.name_ar || ''),
+                productId: String(it.product_id || ''),
+                sku: String(it.product?.sku || (it.custom_name ? 'LIBRE' : '')),
+                nameFr: String(it.product?.name_fr || it.custom_name || ''),
+                nameAr: String(it.product?.name_ar || it.custom_name || ''),
                 unitLabel: String(it.unit?.code || 'pcs'),
                 quantity: Number(it.quantity_entered ?? it.quantity_base ?? 1),
                 unitPriceDzd: Number(it.unit_price_dzd ?? 0),
